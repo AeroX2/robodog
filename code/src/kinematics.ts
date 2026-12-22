@@ -24,6 +24,7 @@ export type URDFJointLike = THREE.Object3D & {
   limit?: { lower?: number; upper?: number }
   jointType?: string
   angle?: number
+  ignoreLimits?: boolean
   setJointValue: (value: number) => void
 }
 
@@ -189,16 +190,17 @@ export function solveLegIK(
   }
 }
 
+// Zero-based motor coordinates: q_new = q_old - old_lower_limit.
+export const STANDING_POSE: Record<LegId, [number, number, number]> = {
+  front_left: [0.5236, 1.0308, 2.18],
+  front_right: [1.5708, 1.64, 1.71253],
+  back_left: [0.5236, 0.69, 2.1272],
+  back_right: [1.5708, 1.72, 1.71253],
+}
+
 export function applyStandingPose(robot: URDFRobotLike) {
-  // Zero-based motor coordinates: q_new = q_old - old_lower_limit.
-  const valuesByLeg: Record<LegId, [number, number, number]> = {
-    front_left: [0.5236, 1.0308, 2.18],
-    front_right: [1.5708, 1.64, 1.71253],
-    back_left: [0.5236, 0.69, 2.1272],
-    back_right: [1.5708, 1.72, 1.71253],
-  }
   ;(Object.keys(LEGS) as LegId[]).forEach((legId) => {
-    const values = valuesByLeg[legId]
+    const values = STANDING_POSE[legId]
     LEGS[legId].joints.forEach((name, index) => {
       const joint = robot.joints[name]
       if (joint) setJointAngle(joint, values[index])

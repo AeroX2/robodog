@@ -14,3 +14,21 @@ declare module 'urdf-loader' {
     ): void
   }
 }
+
+declare module 'urdf-loader/src/URDFDragControls.js' {
+  import { Camera, Object3D } from 'three'
+
+  export class PointerURDFDragControls {
+    constructor(scene: Object3D, camera: Camera, domElement: HTMLElement)
+    enabled: boolean
+    manipulating: Object3D | null
+    updateJoint(joint: Object3D, angle: number): void
+    onDragStart(joint: Object3D): void
+    onDragEnd(joint: Object3D): void
+    onHover(joint: Object3D): void
+    onUnhover(joint: Object3D): void
+    setGrabbed(grabbed: boolean): void
+    _mouseMove: (event: MouseEvent) => void
+    dispose(): void
+  }
+}

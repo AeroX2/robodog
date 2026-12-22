@@ -16,6 +16,7 @@ import {
   type LegId,
   type URDFRobotLike,
 } from './kinematics'
+import { LiveRobot } from './LiveRobot'
 
 export type ViewerTelemetry = IKResult & {
   target: [number, number, number]
@@ -25,7 +26,7 @@ export type ViewerTelemetry = IKResult & {
 }
 
 export type GaitSettings = {
-  mode: 'pose' | 'walk'
+  mode: 'pose' | 'walk' | 'limits' | 'robot'
   playing: boolean
   speed: number
   physics: boolean
@@ -48,6 +49,8 @@ export type ViewerHandle = {
   resetPath: () => void
   resetPose: () => void
   resetCamera: () => void
+  /** Moves one joint, ignoring the URDF limits. */
+  setJointDegrees: (jointName: string, degrees: number) => void
 }
 
 type SceneProps = {
@@ -250,33 +253,36 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
   }
 
   useEffect(() => {
+    let typedRobot: URDFRobotLike | null = null
     const manager = new THREE.LoadingManager()
     const loader = new URDFLoader(manager)
     loader.load(
       '/robodog/urdf/robodog.urdf',
-      (loaded) => {
-        const typedRobot = loaded as URDFRobotLike
-        typedRobot.name = 'robodog-model'
-        typedRobot.traverse((child) => {
-          if (child instanceof THREE.Mesh) {
-            child.castShadow = true
-            child.receiveShadow = true
-            child.material = Array.isArray(child.material)
-              ? child.material.map((material) => material.clone())
-              : child.material.clone()
-            const materials = Array.isArray(child.material) ? child.material : [child.material]
-            materials.forEach((material) => {
-              if ('color' in material) (material as THREE.MeshPhongMaterial).color.set('#9aa8b5')
-              if ('shininess' in material) (material as THREE.MeshPhongMaterial).shininess = 38
-            })
-          }
-        })
-        applyMinimumPose(typedRobot)
-        setRobot(typedRobot)
-      },
+      (loaded) => { typedRobot = loaded as URDFRobotLike },
       undefined,
       (error) => setLoadError(error instanceof Error ? error.message : 'Could not load the URDF model.'),
     )
+    // The URDF arrives before its meshes, so wait for everything.
+    manager.onLoad = () => {
+      if (!typedRobot) return
+      typedRobot.name = 'robodog-model'
+      typedRobot.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.castShadow = true
+          child.receiveShadow = true
+          child.material = Array.isArray(child.material)
+            ? child.material.map((material) => material.clone())
+            : child.material.clone()
+          const materials = Array.isArray(child.material) ? child.material : [child.material]
+          materials.forEach((material) => {
+            if ('color' in material) (material as THREE.MeshPhongMaterial).color.set('#9aa8b5')
+            if ('shininess' in material) (material as THREE.MeshPhongMaterial).shininess = 38
+          })
+        }
+      })
+      applyMinimumPose(typedRobot)
+      setRobot(typedRobot)
+    }
   }, [])
 
   useEffect(() => {
@@ -297,6 +303,7 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
     if (!robot) return
     resetPhysics(robot)
     if (gait.mode === 'walk') applySpringPose(robot)
+    else if (gait.mode === 'limits' || gait.mode === 'robot') applyStandingPose(robot)
     else applyMinimumPose(robot)
     robot.updateMatrixWorld(true)
     captureGaitHomes(robot)
@@ -379,6 +386,14 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
       controls.object.position.set(4.2, -4.8 - cameraFollow, 3.1)
       controls.target.set(0, -0.1 - cameraFollow, 0.38)
       controls.update()
+    },
+    setJointDegrees: (jointName, degrees) => {
+      const joint = robot?.joints[jointName]
+      if (!robot || !joint) return
+      joint.ignoreLimits = true
+      joint.setJointValue(THREE.MathUtils.degToRad(degrees))
+      joint.ignoreLimits = false
+      robot.updateMatrixWorld(true)
     },
   }), [robot, gait.mode])
 
@@ -569,6 +584,7 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
         </group>
       )}
       {robot && <primitive object={robot} />}
+      {robot && gait.mode === 'robot' && <LiveRobot robot={robot} orbitRef={controlsRef} />}
       {robot && gait.mode === 'walk' && selectedPathHome && (
         <group ref={pathEditorRef} position={selectedPathHome.toArray()}>
           <Line
@@ -604,7 +620,7 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
           ))}
         </group>
       )}
-      <group ref={targetRef}>
+      <group ref={targetRef} visible={gait.mode === 'pose' || gait.mode === 'walk'}>
         <TargetMarker />
       </group>
       {robot && targetRef.current && gait.mode === 'pose' && (
@@ -676,6 +692,7 @@ export const RobotViewport = forwardRef<ViewerHandle, {
     resetPath: () => apiRef.current?.resetPath(),
     resetPose: () => apiRef.current?.resetPose(),
     resetCamera: () => apiRef.current?.resetCamera(),
+    setJointDegrees: (jointName, degrees) => apiRef.current?.setJointDegrees(jointName, degrees),
   }), [])
 
   return (

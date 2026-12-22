@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import { Activity, Check, Copy, Crosshair, Focus, Footprints, Pause, Play, RotateCcw } from 'lucide-react'
 import { LEGS, type LegId } from './kinematics'
+import { LimitsPanel } from './LimitsPanel'
+import { RobotPanel } from './RobotPanel'
 import {
   GAIT_ORDER,
   PATH_POINT_LABELS,
@@ -30,7 +32,7 @@ function App() {
   const [leg, setLeg] = useState<LegId>('front_left')
   const [telemetry, setTelemetry] = useState(EMPTY_TELEMETRY)
   const [copied, setCopied] = useState(false)
-  const [gaitMode, setGaitMode] = useState<'pose' | 'walk'>('pose')
+  const [gaitMode, setGaitMode] = useState<GaitSettings['mode']>('pose')
   const [gaitPlaying, setGaitPlaying] = useState(false)
   const [physicsEnabled, setPhysicsEnabled] = useState(true)
   const [gaitTelemetry, setGaitTelemetry] = useState<GaitTelemetry>({
@@ -80,6 +82,10 @@ function App() {
 
   const status = !telemetry.loaded
     ? 'Loading model'
+    : gaitMode === 'limits'
+      ? 'Checking joint limits'
+    : gaitMode === 'robot'
+      ? 'Robot link'
     : gaitMode === 'walk' && gaitPlaying
       ? `${LEGS[gaitTelemetry.swingLeg].code} swing phase`
       : gaitMode === 'walk'
@@ -130,7 +136,7 @@ function App() {
             </div>
             <div className="drag-hint">
               {gaitMode === 'walk' ? <Footprints size={16} /> : <Crosshair size={16} />}
-              {gaitMode === 'walk' ? 'Select and drag the path nodes' : 'Drag the amber contact target'}
+              {gaitMode === 'walk' ? 'Select and drag the path nodes' : gaitMode === 'limits' ? 'Use the sliders to move this leg' : gaitMode === 'robot' ? 'Drag a leg part. Orange ghost: real position' : 'Drag the amber contact target'}
             </div>
           </div>
 
@@ -158,9 +164,27 @@ function App() {
                 setGaitMode('walk')
               }}
             >Walk sequence</button>
+            <button
+              className={gaitMode === 'limits' ? 'is-active' : ''}
+              aria-pressed={gaitMode === 'limits'}
+              onClick={() => {
+                setGaitPlaying(false)
+                setGaitMode('limits')
+              }}
+            >Limits</button>
+            <button
+              className={gaitMode === 'robot' ? 'is-active' : ''}
+              aria-pressed={gaitMode === 'robot'}
+              onClick={() => {
+                setGaitPlaying(false)
+                setGaitMode('robot')
+              }}
+            >Robot</button>
           </div>
 
-          {gaitMode === 'pose' ? <section className="inspector-section target-section">
+          {gaitMode === 'robot' ? <RobotPanel leg={leg} /> : gaitMode === 'limits' ? (
+            <LimitsPanel leg={leg} onMove={(joint, degrees) => viewerRef.current?.setJointDegrees(joint, degrees)} />
+          ) : gaitMode === 'pose' ? <section className="inspector-section target-section">
             <div className="section-heading">
               <div>
                 <p className="eyebrow">Contact target</p>
@@ -274,7 +298,7 @@ function App() {
             </button>
           </section>}
 
-          <section className="inspector-section joints-section">
+          {gaitMode !== 'limits' && gaitMode !== 'robot' && <><section className="inspector-section joints-section">
             <div className="section-heading compact">
               <div>
                 <p className="eyebrow">Solved output</p>
@@ -321,7 +345,7 @@ function App() {
             <button className="secondary-action" onClick={() => viewerRef.current?.resetPose()}>
               <RotateCcw size={16} /> {gaitMode === 'walk' ? 'Reset spring stance' : 'Reset minimum pose'}
             </button>
-          </section>
+          </section></>}
         </aside>
       </section>
     </main>
