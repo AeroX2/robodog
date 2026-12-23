@@ -74,7 +74,7 @@ const FALLBACK_LIMITS: Record<string, [number, number]> = {
   back_left_mid_leg_link_joint: [0, 2.41],
   back_left_bot_leg_link_joint: [0, 3.83973],
   back_right_top_leg_link_joint: [0, 2.0944],
-  back_right_mid_leg_link_joint: [0, 2.7508],
+  back_right_mid_leg_link_joint: [0, 2.41],
   back_right_bot_leg_link_joint: [0, 3.83973],
   front_left_top_leg_link_joint: [0, 2.0944],
   front_left_mid_leg_link_joint: [0, 2.6708],

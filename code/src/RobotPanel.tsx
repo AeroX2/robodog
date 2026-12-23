@@ -24,6 +24,9 @@ function JointCard({ name, id, joint }: { name: string; id: string; joint: Robot
         {joint.homing ? `H: ${HOMING[joint.homing]}…` : joint.armed ? `On, going to ${joint.goal?.toFixed(1)}°` : joint.blocker ?? 'Ready, motor off'}
         {joint.ratio !== null && ` · geared ${joint.ratio.toFixed(1)}:1`}
       </p>
+      {joint.plug_stop && !joint.armed && (
+        <p className="limit-note is-error">A cable plug stops this joint at one end. H would push it into the hip at up to 5 A, so set these limits by hand.</p>
+      )}
       {joint.check_direction && (
         <>
           <p className="limit-note">Move this joint a little by hand. Does it move the same way in the simulator?</p>

@@ -90,6 +90,21 @@ type PhysicsState = {
   pitchVelocity: number
 }
 
+/** Shines from just above the viewer's left shoulder, so whatever faces the camera is lit, underside included. */
+function CameraLight() {
+  const light = useRef<THREE.DirectionalLight>(null)
+  useFrame(({ camera }) => light.current?.position.set(-0.5, 0.6, 1).applyQuaternion(camera.quaternion))
+  return <directionalLight ref={light} intensity={1.5} />
+}
+
+const CONTROLLER_COLORS: Record<string, string> = { pcb: '#1f8a4c', chips: '#2b2f36', plugs: '#e8b923', cableplug: '#f59e42', cable: '#c23b30' }
+
+// The moteus boards are extra visuals in the URDF, named <link>_moteus…_<part>.
+function controllerColor(mesh: THREE.Object3D) {
+  const name = mesh.name || mesh.parent?.name || ''
+  return CONTROLLER_COLORS[name.match(/_moteus.*_(pcb|chips|plugs|cableplug|cable)$/)?.[1] ?? '']
+}
+
 function createPhysicsState(): PhysicsState {
   return { z: 0, vz: 0, roll: 0, pitch: 0, rollVelocity: 0, pitchVelocity: 0 }
 }
@@ -144,12 +159,34 @@ function sampleFootPath(points: THREE.Vector3[], localPhase: number, target = ne
 }
 
 function CameraController({ controlsRef }: { controlsRef: MutableRefObject<OrbitControlsImpl | null> }) {
-  const { camera } = useThree()
+  const { camera, gl, scene } = useThree()
   useEffect(() => {
     camera.up.set(0, 0, 1)
     camera.updateProjectionMatrix()
   }, [camera])
-  return <OrbitControls ref={controlsRef} makeDefault target={[0, -0.1, 0.38]} minDistance={2.2} maxDistance={9} />
+  useEffect(() => {
+    // Before each zoom step, move the orbit centre to the depth of the part under
+    // the pointer, so the zoom slows down and stops there and doesn't fly through.
+    const raycaster = new THREE.Raycaster()
+    const forward = new THREE.Vector3()
+    const onWheel = (event: WheelEvent) => {
+      const controls = controlsRef.current
+      const robot = scene.getObjectByName('robodog-model')
+      if (!controls || !robot) return
+      const box = gl.domElement.getBoundingClientRect()
+      raycaster.setFromCamera(new THREE.Vector2(
+        ((event.clientX - box.left) / box.width) * 2 - 1,
+        1 - ((event.clientY - box.top) / box.height) * 2,
+      ), camera)
+      const hit = raycaster.intersectObject(robot, true)[0]
+      if (!hit) return
+      camera.getWorldDirection(forward)
+      controls.target.copy(camera.position).addScaledVector(forward, hit.point.sub(camera.position).dot(forward))
+    }
+    gl.domElement.addEventListener('wheel', onWheel, { capture: true, passive: true })
+    return () => gl.domElement.removeEventListener('wheel', onWheel, { capture: true })
+  }, [camera, controlsRef, gl, scene])
+  return <OrbitControls ref={controlsRef} makeDefault enableDamping={false} target={[0, -0.1, 0.38]} minDistance={0.15} maxDistance={9} zoomToCursor zoomSpeed={2.5} />
 }
 
 function TargetMarker() {
@@ -331,7 +368,7 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
       if (!(child instanceof THREE.Mesh)) return
       const materials = Array.isArray(child.material) ? child.material : [child.material]
       materials.forEach((material) => {
-        if ('color' in material) (material as THREE.MeshPhongMaterial).color.set('#7f8e9b')
+        if ('color' in material) (material as THREE.MeshPhongMaterial).color.set(controllerColor(child) ?? '#7f8e9b')
         if ('emissive' in material) (material as THREE.MeshPhongMaterial).emissive.set('#000000')
       })
     })
@@ -343,7 +380,7 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
     ]
     selectedLinks.forEach((name) => {
       findObject(robot, name)?.traverse((child) => {
-        if (!(child instanceof THREE.Mesh)) return
+        if (!(child instanceof THREE.Mesh) || controllerColor(child)) return
         const materials = Array.isArray(child.material) ? child.material : [child.material]
         materials.forEach((material) => {
           if ('color' in material) (material as THREE.MeshPhongMaterial).color.set('#3f9fbd')
@@ -532,7 +569,8 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
     <>
       <color attach="background" args={['#0b1015']} />
       <fog attach="fog" args={['#0b1015', 6, 12]} />
-      <ambientLight intensity={0.42} />
+      <ambientLight intensity={0.6} />
+      <CameraLight />
       <directionalLight position={[4, -3, 7]} intensity={1.3} color="#e9f4ff" castShadow shadow-mapSize={[2048, 2048]} />
       <directionalLight position={[-4, 2, 2]} intensity={0.42} color="#4aa8ff" />
       <Grid
@@ -698,7 +736,7 @@ export const RobotViewport = forwardRef<ViewerHandle, {
   return (
     <Canvas
       shadows="percentage"
-      camera={{ position: [4.2, -4.8, 3.1], fov: 38, near: 0.05, far: 50, up: [0, 0, 1] }}
+      camera={{ position: [4.2, -4.8, 3.1], fov: 38, near: 0.01, far: 50, up: [0, 0, 1] }}
       dpr={[1, 2]}
       gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.88 }}
     >

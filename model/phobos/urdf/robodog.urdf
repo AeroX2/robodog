@@ -14,7 +14,7 @@
   </joint>
   <joint name="back_left_mid_leg_link_joint" type="revolute">
     <limit lower="0.00000" upper="2.41000" effort="0.00000" velocity="1.04720"/>
-    <origin rpy="-1.56841381 -1.22999911 -0.00224549" xyz="0.07465 0.13760 -0.49515"/>
+    <origin rpy="-1.56841381 -1.22999911 -0.00224549" xyz="0.07465 0.16260 -0.49513"/>
     <parent link="back_left_top_leg_link"/>
     <child link="back_left_mid_leg_link"/>
     <axis xyz="0.00000 0.00000 1.00000"/>
@@ -27,27 +27,27 @@
     <axis xyz="0.00000 0.00000 1.00000"/>
   </joint>
   <joint name="back_right_ball_collision_link_joint" type="fixed">
-    <origin rpy="-3.14159 1.56944 -0.00000" xyz="-0.58008 -0.33779 -0.02371"/>
+    <origin rpy="-3.14159012 1.57079268 0.00000000" xyz="-0.58006001 -0.33781001 -0.02243000"/>
     <parent link="front_right_bot_leg_link"/>
     <child link="front_right_leg_foot_link"/>
   </joint>
   <joint name="back_right_bot_leg_link_joint" type="revolute">
     <limit lower="0.00000" upper="3.83973" effort="0.00000" velocity="1.04720"/>
-    <origin rpy="0.00179474 -0.00095975 -2.79254891" xyz="-0.35163 0.41392 -0.02100"/>
+    <origin rpy="0.00000000 -0.00000000 -2.79252982" xyz="-0.35392001 0.41402000 -0.01402000"/>
     <parent link="back_right_mid_leg_link"/>
     <child link="back_right_bot_leg_link"/>
     <axis xyz="0.00000 0.00000 1.00000"/>
   </joint>
   <joint name="back_right_mid_leg_link_joint" type="revolute">
-    <limit lower="0.00000" upper="2.75080" effort="0.00000" velocity="1.04720"/>
-    <origin rpy="-1.52608767 -1.17960517 -0.02935739" xyz="-0.07698 0.13632 -0.49515"/>
+    <limit lower="0.00000" upper="2.41000" effort="0.00000" velocity="1.04720"/>
+    <origin rpy="-1.56870580 -1.17999935 -0.00193283" xyz="-0.07465000 0.16260000 -0.49513000"/>
     <parent link="back_right_top_leg_link"/>
     <child link="back_right_mid_leg_link"/>
     <axis xyz="0.00000 0.00000 1.00000"/>
   </joint>
   <joint name="back_right_top_leg_link_joint" type="revolute">
     <limit lower="0.00000" upper="2.09440" effort="0.00000" velocity="0.00000"/>
-    <origin rpy="1.57079633 0.00000000 -0.00000633" xyz="-0.33081 0.34784 -0.07472"/>
+    <origin rpy="1.57079637 -0.00000027 -0.00000639" xyz="-0.33081001 0.34784001 -0.07472000"/>
     <parent link="main_link"/>
     <child link="back_right_top_leg_link"/>
     <axis xyz="0.00000 0.00000 1.00000"/>
@@ -66,7 +66,7 @@
   </joint>
   <joint name="front_left_mid_leg_link_joint" type="revolute">
     <limit lower="0.00000" upper="2.67080" effort="0.00000" velocity="1.04720"/>
-    <origin rpy="2.35619449 -1.57079113 2.35619449" xyz="0.07307 0.07389 -0.28308"/>
+    <origin rpy="2.35619449 -1.57079113 2.35619449" xyz="0.07307 0.09889 -0.28308"/>
     <parent link="front_left_top_leg_link"/>
     <child link="front_left_mid_leg_link"/>
     <axis xyz="0.00000 0.00000 1.00000"/>
@@ -79,27 +79,27 @@
     <axis xyz="0.00000 0.00000 1.00000"/>
   </joint>
   <joint name="front_right_ball_collision_link_joint" type="fixed">
-    <origin rpy="-3.08181690 1.56933029 0.05977384" xyz="-0.48005 -0.47274 0.01207"/>
+    <origin rpy="-3.14159012 1.57079268 0.00000000" xyz="-0.47999999 -0.47275999 0.00556000"/>
     <parent link="back_right_bot_leg_link"/>
     <child link="back_right_leg_foot_link"/>
   </joint>
   <joint name="front_right_bot_leg_link_joint" type="revolute">
     <limit lower="0.00000" upper="3.89253" effort="0.00000" velocity="0.00000"/>
-    <origin rpy="0.00000000 0.00000000 -2.79253000" xyz="-0.28864 0.46477 0.08165"/>
+    <origin rpy="0.00000000 -0.00000000 -2.79252958" xyz="-0.28852001 0.46467999 0.08165000"/>
     <parent link="front_right_mid_leg_link"/>
     <child link="front_right_bot_leg_link"/>
     <axis xyz="0.00000 0.00000 1.00000"/>
   </joint>
   <joint name="front_right_mid_leg_link_joint" type="revolute">
     <limit lower="0.00000" upper="2.67080" effort="0.00000" velocity="1.04720"/>
-    <origin rpy="-1.57080442 -1.10000000 -0.00135278" xyz="-0.07297 0.07399 -0.28308"/>
+    <origin rpy="-1.57080448 -1.10000002 0.00000721" xyz="-0.07307000 0.09889000 -0.28308001"/>
     <parent link="front_right_top_leg_link"/>
     <child link="front_right_mid_leg_link"/>
     <axis xyz="0.00000 0.00000 1.00000"/>
   </joint>
   <joint name="front_right_top_leg_link_joint" type="revolute">
     <limit lower="0.00000" upper="2.09440" effort="0.00000" velocity="0.00000"/>
-    <origin rpy="1.57079633 0.00000000 0.00000367" xyz="-0.33081 -1.00714 -0.07472"/>
+    <origin rpy="1.57079637 -0.00000027 0.00000369" xyz="-0.33081001 -1.00714004 -0.07472000"/>
     <parent link="main_link"/>
     <child link="front_right_top_leg_link"/>
     <axis xyz="0.00000 0.00000 1.00000"/>
@@ -166,6 +166,36 @@
         <mesh filename="../meshes/stl/repaired/back_left_mid_leg_mesh.stl" scale="1.00000 1.00000 1.00000"/>
       </geometry>
     </visual>
+    <visual name="back_left_mid_leg_moteus_pcb">
+      <origin rpy="0.00087672 3.14101434 1.12644303" xyz="-0.00319 -0.01034 -0.15052"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_pcb.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_left_mid_leg_moteus_chips">
+      <origin rpy="0.00087672 3.14101434 1.12644303" xyz="-0.00319 -0.01034 -0.15052"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_chips.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_left_mid_leg_moteus_plugs">
+      <origin rpy="0.00087672 3.14101434 1.12644303" xyz="-0.00319 -0.01034 -0.15052"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_plugs.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_left_mid_leg_moteus_cableplug">
+      <origin rpy="0.00087672 3.14101434 1.12644303" xyz="-0.00319 -0.01034 -0.15052"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cableplug.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_left_mid_leg_moteus_cable">
+      <origin rpy="0.00087672 3.14101434 1.12644303" xyz="-0.00319 -0.01034 -0.15052"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cable.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
   </link>
   <link name="back_left_top_leg_link">
     <collision name="back_left_top_leg_collision">
@@ -183,6 +213,36 @@
       <origin rpy="-1.57080 -0.00000 1.54462" xyz="0.03016 0.02291 -0.36756"/>
       <geometry>
         <mesh filename="../meshes/stl/repaired/back_left_top_leg_mesh.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_left_top_leg_moteus_pcb">
+      <origin rpy="1.56981122 1.57076919 0.00000000" xyz="-0.05490 -0.09324 -0.19894"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_pcb.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_left_top_leg_moteus_chips">
+      <origin rpy="1.56981122 1.57076919 0.00000000" xyz="-0.05490 -0.09324 -0.19894"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_chips.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_left_top_leg_moteus_plugs">
+      <origin rpy="1.56981122 1.57076919 0.00000000" xyz="-0.05490 -0.09324 -0.19894"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_plugs.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_left_top_leg_moteus_cableplug">
+      <origin rpy="1.56981122 1.57076919 0.00000000" xyz="-0.05490 -0.09324 -0.19894"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cableplug.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_left_top_leg_moteus_cable">
+      <origin rpy="1.56981122 1.57076919 0.00000000" xyz="-0.05490 -0.09324 -0.19894"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cable.stl" scale="1.00000 1.00000 1.00000"/>
       </geometry>
     </visual>
   </link>
@@ -243,6 +303,36 @@
         <mesh filename="../meshes/stl/repaired/back_right_mid_leg_mesh.stl" scale="1.00000 1.00000 1.00000"/>
       </geometry>
     </visual>
+    <visual name="back_right_mid_leg_moteus_pcb">
+      <origin rpy="0.00087672 -3.14101434 -1.12644303" xyz="-0.00037795 -0.00284602 -0.15051520"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_pcb.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_right_mid_leg_moteus_chips">
+      <origin rpy="0.00087672 -3.14101434 -1.12644303" xyz="-0.00037795 -0.00284602 -0.15051520"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_chips.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_right_mid_leg_moteus_plugs">
+      <origin rpy="0.00087672 -3.14101434 -1.12644303" xyz="-0.00037795 -0.00284602 -0.15051520"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_plugs.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_right_mid_leg_moteus_cableplug">
+      <origin rpy="0.00087672 -3.14101434 -1.12644303" xyz="-0.00037795 -0.00284602 -0.15051520"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cableplug.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_right_mid_leg_moteus_cable">
+      <origin rpy="0.00087672 -3.14101434 -1.12644303" xyz="-0.00037795 -0.00284602 -0.15051520"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cable.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
   </link>
   <link name="back_right_top_leg_link">
     <collision name="back_right_top_leg_collision">
@@ -260,6 +350,36 @@
       <origin rpy="-1.57080 0.00001 -1.59698" xyz="-0.02730 0.02285 -0.36756"/>
       <geometry>
         <mesh filename="../meshes/stl/repaired/back_right_top_leg_mesh.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_right_top_leg_moteus_pcb">
+      <origin rpy="1.56981122 -1.57076919 0.00000000" xyz="0.05490023 -0.09324000 -0.19063999"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_pcb.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_right_top_leg_moteus_chips">
+      <origin rpy="1.56981122 -1.57076919 0.00000000" xyz="0.05490023 -0.09324000 -0.19063999"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_chips.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_right_top_leg_moteus_plugs">
+      <origin rpy="1.56981122 -1.57076919 0.00000000" xyz="0.05490023 -0.09324000 -0.19063999"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_plugs.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_right_top_leg_moteus_cableplug">
+      <origin rpy="1.56981122 -1.57076919 0.00000000" xyz="0.05490023 -0.09324000 -0.19063999"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cableplug.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="back_right_top_leg_moteus_cable">
+      <origin rpy="1.56981122 -1.57076919 0.00000000" xyz="0.05490023 -0.09324000 -0.19063999"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cable.stl" scale="1.00000 1.00000 1.00000"/>
       </geometry>
     </visual>
   </link>
@@ -320,6 +440,36 @@
         <mesh filename="../meshes/stl/repaired/front_left_mid_leg_mesh.stl" scale="1.00000 1.00000 1.00000"/>
       </geometry>
     </visual>
+    <visual name="front_left_mid_leg_moteus_pcb">
+      <origin rpy="-0.00221516 -3.14101505 1.27869725" xyz="-0.00067 -0.00875 -0.08619"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_pcb.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_left_mid_leg_moteus_chips">
+      <origin rpy="-0.00221516 -3.14101505 1.27869725" xyz="-0.00067 -0.00875 -0.08619"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_chips.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_left_mid_leg_moteus_plugs">
+      <origin rpy="-0.00221516 -3.14101505 1.27869725" xyz="-0.00067 -0.00875 -0.08619"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_plugs.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_left_mid_leg_moteus_cableplug">
+      <origin rpy="-0.00221516 -3.14101505 1.27869725" xyz="-0.00067 -0.00875 -0.08619"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cableplug.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_left_mid_leg_moteus_cable">
+      <origin rpy="-0.00221516 -3.14101505 1.27869725" xyz="-0.00067 -0.00875 -0.08619"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cable.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
   </link>
   <link name="front_left_top_leg_link">
     <collision name="front_left_top_leg_collision">
@@ -337,6 +487,36 @@
       <origin rpy="-1.57080 0.00000 1.54462" xyz="0.02893 -0.01419 -0.47504"/>
       <geometry>
         <mesh filename="../meshes/stl/repaired/front_left_top_leg_mesh.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_left_top_leg_moteus_pcb">
+      <origin rpy="-1.56696093 1.57287681 -0.00096114" xyz="-0.00021 -0.04212 -0.79834"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_pcb.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_left_top_leg_moteus_chips">
+      <origin rpy="-1.56696093 1.57287681 -0.00096114" xyz="-0.00021 -0.04212 -0.79834"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_chips.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_left_top_leg_moteus_plugs">
+      <origin rpy="-1.56696093 1.57287681 -0.00096114" xyz="-0.00021 -0.04212 -0.79834"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_plugs.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_left_top_leg_moteus_cableplug">
+      <origin rpy="-1.56696093 1.57287681 -0.00096114" xyz="-0.00021 -0.04212 -0.79834"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cableplug.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_left_top_leg_moteus_cable">
+      <origin rpy="-1.56696093 1.57287681 -0.00096114" xyz="-0.00021 -0.04212 -0.79834"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cable.stl" scale="1.00000 1.00000 1.00000"/>
       </geometry>
     </visual>
   </link>
@@ -397,6 +577,36 @@
         <mesh filename="../meshes/stl/repaired/front_right_mid_leg_mesh.stl" scale="1.00000 1.00000 1.00000"/>
       </geometry>
     </visual>
+    <visual name="front_right_mid_leg_moteus_pcb">
+      <origin rpy="-0.00221516 3.14101505 -1.27869725" xyz="-0.00172009 -0.00080158 -0.08619479"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_pcb.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_right_mid_leg_moteus_chips">
+      <origin rpy="-0.00221516 3.14101505 -1.27869725" xyz="-0.00172009 -0.00080158 -0.08619479"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_chips.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_right_mid_leg_moteus_plugs">
+      <origin rpy="-0.00221516 3.14101505 -1.27869725" xyz="-0.00172009 -0.00080158 -0.08619479"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_plugs.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_right_mid_leg_moteus_cableplug">
+      <origin rpy="-0.00221516 3.14101505 -1.27869725" xyz="-0.00172009 -0.00080158 -0.08619479"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cableplug.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_right_mid_leg_moteus_cable">
+      <origin rpy="-0.00221516 3.14101505 -1.27869725" xyz="-0.00172009 -0.00080158 -0.08619479"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cable.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
   </link>
   <link name="front_right_top_leg_link">
     <collision name="front_right_top_leg_collision">
@@ -414,6 +624,36 @@
       <origin rpy="-1.57080 0.00000 -1.59698" xyz="-0.02715 -0.01418 -0.47504"/>
       <geometry>
         <mesh filename="../meshes/stl/repaired/front_right_top_leg_mesh.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_right_top_leg_moteus_pcb">
+      <origin rpy="-1.56696093 -1.57287681 0.00096114" xyz="0.00019273 -0.04212001 -0.79004002"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_pcb.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_right_top_leg_moteus_chips">
+      <origin rpy="-1.56696093 -1.57287681 0.00096114" xyz="0.00019273 -0.04212001 -0.79004002"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_chips.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_right_top_leg_moteus_plugs">
+      <origin rpy="-1.56696093 -1.57287681 0.00096114" xyz="0.00019273 -0.04212001 -0.79004002"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_plugs.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_right_top_leg_moteus_cableplug">
+      <origin rpy="-1.56696093 -1.57287681 0.00096114" xyz="0.00019273 -0.04212001 -0.79004002"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cableplug.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="front_right_top_leg_moteus_cable">
+      <origin rpy="-1.56696093 -1.57287681 0.00096114" xyz="0.00019273 -0.04212001 -0.79004002"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cable.stl" scale="1.00000 1.00000 1.00000"/>
       </geometry>
     </visual>
   </link>
@@ -434,6 +674,126 @@
       <origin rpy="0.00000 0.00000 0.00000" xyz="0.00000 -0.07960 -0.17250"/>
       <geometry>
         <mesh filename="../meshes/stl/repaired/main_mesh.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_1_front_pcb">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="-0.17967 -1.28764 -0.07079"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_pcb.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_1_front_chips">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="-0.17967 -1.28764 -0.07079"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_chips.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_1_front_plugs">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="-0.17967 -1.28764 -0.07079"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_plugs.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_1_front_cableplug">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="-0.17967 -1.28764 -0.07079"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cableplug.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_1_front_cable">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="-0.17967 -1.28764 -0.07079"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cable.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_1_back_pcb">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="-0.17960 0.06736 -0.07040"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_pcb.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_1_back_chips">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="-0.17960 0.06736 -0.07040"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_chips.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_1_back_plugs">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="-0.17960 0.06736 -0.07040"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_plugs.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_1_back_cableplug">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="-0.17960 0.06736 -0.07040"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cableplug.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_1_back_cable">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="-0.17960 0.06736 -0.07040"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cable.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_2_front_pcb">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="0.18771 -1.28766 -0.07086"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_pcb.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_2_front_chips">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="0.18771 -1.28766 -0.07086"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_chips.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_2_front_plugs">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="0.18771 -1.28766 -0.07086"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_plugs.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_2_front_cableplug">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="0.18771 -1.28766 -0.07086"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cableplug.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_2_front_cable">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="0.18771 -1.28766 -0.07086"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cable.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_2_back_pcb">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="0.18777 0.06734 -0.07046"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_pcb.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_2_back_chips">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="0.18777 0.06734 -0.07046"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_chips.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_2_back_plugs">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="0.18777 0.06734 -0.07046"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_plugs.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_2_back_cableplug">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="0.18777 0.06734 -0.07046"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cableplug.stl" scale="1.00000 1.00000 1.00000"/>
+      </geometry>
+    </visual>
+    <visual name="main_moteus_2_back_cable">
+      <origin rpy="1.57108569 0.00022773 -0.00004880" xyz="0.18777 0.06734 -0.07046"/>
+      <geometry>
+        <mesh filename="../meshes/stl/moteus_cable.stl" scale="1.00000 1.00000 1.00000"/>
       </geometry>
     </visual>
   </link>

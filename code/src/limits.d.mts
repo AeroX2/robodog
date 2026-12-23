@@ -9,6 +9,7 @@ export type MotorMapJoint = {
   urdf_deg: Pair<number>
   mesh_stop_deg: Pair<number | null>
   mesh_stop_firm: Pair<boolean>
+  mesh_stop_by?: Pair<'plastic' | 'plug' | null>
   override_deg: Pair<number | null>
 }
 

@@ -16,6 +16,10 @@
         false,
         false
       ],
+      "mesh_stop_by": [
+        null,
+        null
+      ],
       "override_deg": [
         null,
         null
@@ -30,12 +34,16 @@
         153
       ],
       "mesh_stop_deg": [
-        -11.5,
-        155.5
+        66,
+        155
       ],
       "mesh_stop_firm": [
         true,
         true
+      ],
+      "mesh_stop_by": [
+        "plug",
+        "plastic"
       ],
       "override_deg": [
         null,
@@ -52,11 +60,15 @@
       ],
       "mesh_stop_deg": [
         -4,
-        217
+        216.5
       ],
       "mesh_stop_firm": [
         true,
         true
+      ],
+      "mesh_stop_by": [
+        "plastic",
+        "plastic"
       ],
       "override_deg": [
         null,
@@ -79,6 +91,10 @@
         false,
         false
       ],
+      "mesh_stop_by": [
+        null,
+        null
+      ],
       "override_deg": [
         null,
         null
@@ -93,12 +109,16 @@
         153
       ],
       "mesh_stop_deg": [
-        -3,
-        164.5
+        -2,
+        87
       ],
       "mesh_stop_firm": [
         true,
         true
+      ],
+      "mesh_stop_by": [
+        "plastic",
+        "plug"
       ],
       "override_deg": [
         null,
@@ -114,12 +134,16 @@
         223
       ],
       "mesh_stop_deg": [
-        6,
+        6.5,
         227
       ],
       "mesh_stop_firm": [
         true,
         true
+      ],
+      "mesh_stop_by": [
+        "plastic",
+        "plastic"
       ],
       "override_deg": [
         null,
@@ -142,6 +166,10 @@
         false,
         false
       ],
+      "mesh_stop_by": [
+        null,
+        null
+      ],
       "override_deg": [
         null,
         null
@@ -156,12 +184,16 @@
         138.1
       ],
       "mesh_stop_deg": [
-        -31.5,
-        143
+        -9.5,
+        141.5
       ],
       "mesh_stop_firm": [
         true,
         true
+      ],
+      "mesh_stop_by": [
+        "plug",
+        "plastic"
       ],
       "override_deg": [
         null,
@@ -177,12 +209,16 @@
         220
       ],
       "mesh_stop_deg": [
-        -1,
+        -1.5,
         221
       ],
       "mesh_stop_firm": [
         true,
         true
+      ],
+      "mesh_stop_by": [
+        "plastic",
+        "plastic"
       ],
       "override_deg": [
         null,
@@ -205,6 +241,10 @@
         false,
         false
       ],
+      "mesh_stop_by": [
+        null,
+        null
+      ],
       "override_deg": [
         null,
         null
@@ -216,15 +256,19 @@
       "urdf_joint": "back_right_mid_leg_link_joint",
       "urdf_deg": [
         0,
-        157.6
+        138.1
       ],
       "mesh_stop_deg": [
-        -2.7,
-        172.3
+        -3.5,
+        147.5
       ],
       "mesh_stop_firm": [
         true,
         true
+      ],
+      "mesh_stop_by": [
+        "plastic",
+        "plug"
       ],
       "override_deg": [
         null,
@@ -246,6 +290,10 @@
       "mesh_stop_firm": [
         true,
         true
+      ],
+      "mesh_stop_by": [
+        "plastic",
+        "plastic"
       ],
       "override_deg": [
         null,

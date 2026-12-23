@@ -76,6 +76,15 @@ export function LiveRobot({ robot, orbitRef }: { robot: URDFRobotLike; orbitRef:
       setAngle(joint, degrees)
       if (info.armed) tellRobot('goal', { joint: key, degrees })
     }
+    // Looking for a part under the pointer is slow, so skip it while orbiting.
+    const orbit = orbitRef.current
+    let orbiting = false
+    const onOrbitStart = () => { orbiting = true }
+    const onOrbitEnd = () => { orbiting = false }
+    orbit?.addEventListener('start', onOrbitStart)
+    orbit?.addEventListener('end', onOrbitEnd)
+    const findPart = controls.update.bind(controls)
+    controls.update = () => { if (!orbiting) findPart() }
     // Notice what is under the pointer before the camera controls see the press.
     const view = gl.domElement.parentElement
     view?.addEventListener('pointerdown', controls._mouseMove, true)
@@ -84,6 +93,8 @@ export function LiveRobot({ robot, orbitRef }: { robot: URDFRobotLike; orbitRef:
     window.addEventListener('mouseup', release)
     window.addEventListener('blur', release)
     return () => {
+      orbit?.removeEventListener('start', onOrbitStart)
+      orbit?.removeEventListener('end', onOrbitEnd)
       view?.removeEventListener('pointerdown', controls._mouseMove, true)
       window.removeEventListener('mouseup', release)
       window.removeEventListener('blur', release)

@@ -22,6 +22,7 @@ declare module 'urdf-loader/src/URDFDragControls.js' {
     constructor(scene: Object3D, camera: Camera, domElement: HTMLElement)
     enabled: boolean
     manipulating: Object3D | null
+    update(): void
     updateJoint(joint: Object3D, angle: number): void
     onDragStart(joint: Object3D): void
     onDragEnd(joint: Object3D): void

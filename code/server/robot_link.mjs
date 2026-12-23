@@ -346,6 +346,7 @@ export class RobotLink {
         urdf_joint: joint.urdf_joint,
         motor_id: joint.motor_id,
         limits: limits.map((limit) => limit.degrees),
+        plug_stop: Boolean(joint.mesh_stop_by?.includes('plug')),
         online,
         actual,
         blocker,
