@@ -518,6 +518,7 @@ code { font-family: 'DM Mono', monospace; }
 .robot-hand summary { color: var(--muted); font-size: 11px; cursor: pointer; }
 .robot-stop { position: sticky; top: 0; z-index: 3; width: 100%; min-height: 48px; margin-bottom: 12px; border: 0; background: var(--danger); color: #1c0705; font: inherit; font-weight: 700; cursor: pointer; }
 .robot-stop:hover { background: #ff8d84; }
+.robot-motor-id { margin-inline-start: 0.4rem; color: var(--muted); font-size: 0.75em; }
 .robot-setting { display: block; margin-bottom: 10px; font-size: 11px; color: var(--muted); }
 .robot-setting output { float: right; color: var(--ink); font-family: 'DM Mono', monospace; }
 .robot-setting input { width: 100%; accent-color: var(--orange); }
@@ -574,3 +575,14 @@ code { font-family: 'DM Mono', monospace; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 }
+
+.can-monitor-log {
+  max-height: 13rem;
+  overflow: auto;
+  padding: 0.5rem;
+  background: #0c1217;
+  color: #aeb9c1;
+  font: 11px/1.6 'DM Mono', monospace;
+  overflow-wrap: anywhere;
+}
+.robot-row input { flex: 2; min-width: 0; padding: 0.4rem; }

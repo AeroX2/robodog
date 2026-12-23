@@ -32,7 +32,7 @@ function App() {
   const [leg, setLeg] = useState<LegId>('front_left')
   const [telemetry, setTelemetry] = useState(EMPTY_TELEMETRY)
   const [copied, setCopied] = useState(false)
-  const [gaitMode, setGaitMode] = useState<GaitSettings['mode']>('pose')
+  const [gaitMode, setGaitMode] = useState<Exclude<GaitSettings['mode'], 'pose'>>('robot')
   const [gaitPlaying, setGaitPlaying] = useState(false)
   const [physicsEnabled, setPhysicsEnabled] = useState(true)
   const [gaitTelemetry, setGaitTelemetry] = useState<GaitTelemetry>({
@@ -68,11 +68,6 @@ function App() {
     } : {}),
   }), [leg, telemetry, gaitMode, gaitTelemetry.phase, physicsEnabled])
 
-  const updateCoordinate = (axis: number, value: number) => {
-    const next = [...telemetry.target] as [number, number, number]
-    next[axis] = value
-    viewerRef.current?.setTarget(next)
-  }
 
   const copyCommand = async () => {
     await navigator.clipboard.writeText(JSON.stringify(command, null, 2))
@@ -136,7 +131,7 @@ function App() {
             </div>
             <div className="drag-hint">
               {gaitMode === 'walk' ? <Footprints size={16} /> : <Crosshair size={16} />}
-              {gaitMode === 'walk' ? 'Select and drag the path nodes' : gaitMode === 'limits' ? 'Use the sliders to move this leg' : gaitMode === 'robot' ? 'Drag a leg part. Orange ghost: real position' : 'Drag the amber contact target'}
+              {gaitMode === 'walk' ? 'Select and drag the path nodes' : gaitMode === 'limits' ? 'Use the sliders to move this leg' : 'Drag a leg part. Orange ghost: real position'}
             </div>
           </div>
 
@@ -149,13 +144,13 @@ function App() {
         <aside className="inspector">
           <div className="mode-tabs" role="group" aria-label="Motion mode">
             <button
-              className={gaitMode === 'pose' ? 'is-active' : ''}
-              aria-pressed={gaitMode === 'pose'}
+              className={gaitMode === 'robot' ? 'is-active' : ''}
+              aria-pressed={gaitMode === 'robot'}
               onClick={() => {
                 setGaitPlaying(false)
-                setGaitMode('pose')
+                setGaitMode('robot')
               }}
-            >Pose target</button>
+            >Robot</button>
             <button
               className={gaitMode === 'walk' ? 'is-active' : ''}
               aria-pressed={gaitMode === 'walk'}
@@ -172,49 +167,11 @@ function App() {
                 setGaitMode('limits')
               }}
             >Limits</button>
-            <button
-              className={gaitMode === 'robot' ? 'is-active' : ''}
-              aria-pressed={gaitMode === 'robot'}
-              onClick={() => {
-                setGaitPlaying(false)
-                setGaitMode('robot')
-              }}
-            >Robot</button>
           </div>
 
           {gaitMode === 'robot' ? <RobotPanel leg={leg} /> : gaitMode === 'limits' ? (
             <LimitsPanel leg={leg} onMove={(joint, degrees) => viewerRef.current?.setJointDegrees(joint, degrees)} />
-          ) : gaitMode === 'pose' ? <section className="inspector-section target-section">
-            <div className="section-heading">
-              <div>
-                <p className="eyebrow">Contact target</p>
-                <h2>{LEGS[leg].label}</h2>
-              </div>
-              <button className="text-action" onClick={() => viewerRef.current?.homeTarget()}>
-                <Crosshair size={15} /> Use foot position
-              </button>
-            </div>
-
-            <div className="coordinates">
-              {(['X', 'Y', 'Z'] as const).map((axis, index) => (
-                <label key={axis} className={`coordinate axis-${axis.toLowerCase()}`}>
-                  <span>{axis}</span>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={formatMetres(telemetry.target[index])}
-                    onChange={(event) => updateCoordinate(index, Number(event.target.value))}
-                    disabled={!telemetry.loaded}
-                  />
-                  <small>m</small>
-                </label>
-              ))}
-            </div>
-            <div className="target-readout">
-              <span>Actual foot</span>
-              <code>{telemetry.actual.map(formatMetres).join('  ')}</code>
-            </div>
-          </section> : <section className="inspector-section gait-section">
+          ) : <section className="inspector-section gait-section">
             <div className="section-heading compact">
               <div>
                 <p className="eyebrow">Four-beat crawl</p>

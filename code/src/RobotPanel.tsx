@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { CanMonitor } from './CanMonitor'
 import { LEGS, type LegId } from './kinematics'
 import { tellRobot, useRobotState, useSerialPorts, type RobotJoint } from './robotLink'
 
@@ -17,7 +18,7 @@ function JointCard({ name, id, joint }: { name: string; id: string; joint: Robot
   return (
     <div className="limit-joint">
       <div className="limit-head">
-        <span>{name}</span>
+        <span>{name} <code className="robot-motor-id">{joint.motor_id ?? 'Unassigned'}</code></span>
         <output>{joint.actual === null ? '—' : `${joint.actual.toFixed(1)}°`}</output>
       </div>
       <p className={`limit-note robot-status ${joint.armed || joint.homing ? 'is-on' : ''}`}>
@@ -41,6 +42,12 @@ function JointCard({ name, id, joint }: { name: string; id: string; joint: Robot
           <button onClick={() => tellRobot('capture', { joint: id, end: 1 })}>{joint.captured[1] ? '✓ ' : ''}It's at {joint.limits[1].toFixed(1)}° now</button>
         </div>
         </details>
+      )}
+      {joint.motor_id && (
+        <div className="robot-row">
+          <button disabled={!joint.online} onClick={() => tellRobot('monitor', { id: joint.motor_id, command: 'L1' })}>LED on</button>
+          <button disabled={!joint.online} onClick={() => tellRobot('monitor', { id: joint.motor_id, command: 'L0' })}>LED off</button>
+        </div>
       )}
       <div className="robot-row">
         {!joint.armed && !joint.homing && <button disabled={!joint.online} onClick={() => tellRobot('home', { joint: id })}>H: find limits</button>}
@@ -90,6 +97,7 @@ export function RobotPanel({ leg }: { leg: LegId }) {
         </>
       ) : (
         <>
+          <CanMonitor monitor={state.monitor} />
           <button className="robot-stop" onClick={() => tellRobot('stop')}>Stop all motors (Esc)</button>
           <p className="limit-note">Legs go limp when stopped, so support the robot. H pushes into both stops at up to 5 A, so keep the leg clear and watch any cables. This is not an emergency stop: keep a way to cut motor power.</p>
         </>
@@ -99,9 +107,6 @@ export function RobotPanel({ leg }: { leg: LegId }) {
         <>
           <label className="robot-setting">Speed <output>{state.settings.speed}°/s</output>
             <input type="range" min={5} max={90} step={5} value={state.settings.speed} onChange={(event) => tellRobot('setting', { name: 'speed', value: Number(event.target.value) })} />
-          </label>
-          <label className="robot-setting">Current limit <output>{state.settings.amps} A</output>
-            <input type="range" min={0.5} max={5} step={0.5} value={state.settings.amps} onChange={(event) => tellRobot('setting', { name: 'amps', value: Number(event.target.value) })} />
           </label>
           {PARTS.map((part) => {
             const id = `${leg}_${part}`

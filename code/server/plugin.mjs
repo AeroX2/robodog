@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { resolveLimit } from '../src/limits.mjs'
 import { PracticeBus, practiceMap } from './practice_bus.mjs'
-import { RobotLink, TICK_MS } from './robot_link.mjs'
+import { RobotLink, TICK_MS, encodeCommand } from './robot_link.mjs'
 
 const FILE = new URL('../motor_map.json', import.meta.url)
 const ADAPTER = { vendorId: '0483', productId: '5740' } // mjbots fdcanusb
@@ -92,7 +92,7 @@ export function robotServer() {
         await new Promise((resolve, reject) => port.open((error) => (error ? reject(error) : resolve())))
         const link = new RobotLink({
           send: (id, command) => {
-            if (port.isOpen) port.write(`can send ${id} ${Buffer.from(`${command}\0`).toString('hex').toUpperCase()} Fb\n`)
+            if (port.isOpen) port.write(encodeCommand(id, command))
           },
           readMap: () => map,
           saveGearing: (key, value) => {
@@ -139,6 +139,7 @@ export function robotServer() {
           }
         },
         disconnect: () => disconnect(),
+        monitor: ({ id, command }) => connection?.link.monitorCommand(id, command),
         heartbeat: () => connection?.link.heartbeat(),
         home: ({ joint }) => connection?.link.home(joint),
         direction: ({ joint, matches }) => connection?.link.confirmDirection(joint, matches === true),
@@ -165,6 +166,7 @@ export function robotServer() {
         connection?.link.tick()
         server.ws.send('robot:state', {
           connected: connection?.label ?? null,
+          monitor: connection?.link.monitorState() ?? { boards: [], messages: [] },
           ...(connection?.link.state() ?? { joints: {}, unassigned: [], settings: null, message: status }),
         })
       }, TICK_MS)

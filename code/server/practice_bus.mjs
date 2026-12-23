@@ -12,7 +12,7 @@ export class PracticeBus {
   constructor(ids, receive) {
     this.receive = receive
     this.log = []
-    this.motors = new Map(ids.map((id) => [id, { angle: 0, target: 0, velocity: 100, on: false, stuck: false, silent: false, stops: [-15, 15], version: '1.3.8', found: null, saved: null, cycle: null }]))
+    this.motors = new Map(ids.map((id) => [id, { angle: 0, target: 0, velocity: 100, led: false, on: false, stuck: false, silent: false, stops: [-15, 15], version: '1.3.8', found: null, saved: null, cycle: null }]))
   }
 
   send(id, command) {
@@ -22,6 +22,15 @@ export class PracticeBus {
     if (!motor || motor.silent) return
     if (command === 'I') this.receive(frame(id, [3, 0, 4, 0, 0, 0, 0, 0]))
     else if (command === 'V') this.say(id, `FW ${motor.version}+practice`)
+    else if (command === 'T') this.receive(frame(id, [1, 0, 1, 0, 0, 0, 0, 0]))
+    else if (/^L[01?]$/.test(command)) {
+      if (command !== 'L?') motor.led = command === 'L1'
+      this.say(id, `LED1 PC2 ${motor.led ? 'HIGH' : 'LOW'}`)
+    }
+    else if (command === 'ME?') this.say(id, `Status: ${Number(motor.on || !!motor.cycle)}`)
+    else if (command === 'H check') this.say(id, motor.on || motor.cycle ? 'Motor enabled. Send S' : 'Disabled, shaft stable')
+    else if (command === 'MLU?') this.say(id, 'Limits| volt: 12.000')
+    else if (/^MMG[0-6]$/.test(command)) this.say(id, (command === 'MMG0' ? motor.target : command === 'MMG6' ? motor.angle : 0).toFixed(4))
     else if (command === 'H ?') this.report(id, motor)
     else if (command.startsWith('H cycle ')) this.startCycle(id, motor, command.split(' ').slice(2).map(Number))
     else if (command === 'S' || command === 'ME0') {
@@ -29,9 +38,10 @@ export class PracticeBus {
       motor.on = false
       motor.cycle = null
     }
-    else if (command === 'ME1') motor.on = true
-    else if (command === 'C a') motor.target = motor.angle
-    else if (command.startsWith('MLV')) motor.velocity = Number(command.slice(3))
+    else if (command === 'ME1' && !motor.on) {
+      motor.target = motor.angle
+      motor.on = true
+    }
     else if (/^M-?\d/.test(command)) motor.target = Number(command.slice(1))
   }
 
@@ -85,6 +95,7 @@ export class PracticeBus {
 
   tick(ms = PERIOD_MS) {
     for (const [id, motor] of this.motors) {
+      const before = motor.angle
       if (motor.cycle) this.tickCycle(id, motor, ms)
       else if (motor.on && !motor.stuck) {
         // A first-order lag, so the ghost visibly trails like a real leg.
@@ -95,6 +106,7 @@ export class PracticeBus {
       if (motor.silent) continue
       const data = Buffer.alloc(12)
       data.writeFloatLE(motor.angle, 1)
+      data.writeFloatLE((motor.angle - before) * 1000 / ms, 5)
       this.receive(frame(id, data))
     }
   }
