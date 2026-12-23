@@ -8,6 +8,7 @@ import URDFLoader from 'urdf-loader'
 import {
   applySpringPose,
   applyMinimumPose,
+  applyMeasuredLimits,
   applyStandingPose,
   findObject,
   LEGS,
@@ -16,6 +17,7 @@ import {
   type LegId,
   type URDFRobotLike,
 } from './kinematics'
+import type { MotorMapJoint } from './limits.mjs'
 import { LiveRobot } from './LiveRobot'
 
 export type ViewerTelemetry = IKResult & {
@@ -51,6 +53,7 @@ export type ViewerHandle = {
   resetCamera: () => void
   /** Moves one joint, ignoring the URDF limits. */
   setJointDegrees: (jointName: string, degrees: number) => void
+  setLimits: (joints: Record<string, MotorMapJoint>) => void
 }
 
 type SceneProps = {
@@ -300,8 +303,15 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
       (error) => setLoadError(error instanceof Error ? error.message : 'Could not load the URDF model.'),
     )
     // The URDF arrives before its meshes, so wait for everything.
-    manager.onLoad = () => {
+    manager.onLoad = async () => {
       if (!typedRobot) return
+      try {
+        const response = await fetch('/motor-map')
+        if (!response.ok) throw new Error(`motor map: ${response.status}`)
+        applyMeasuredLimits(typedRobot, (await response.json()).joints)
+      } catch (error) {
+        console.warn('Using the URDF joint limits, the measured ones did not load.', error)
+      }
       typedRobot.name = 'robodog-model'
       typedRobot.traverse((child) => {
         if (child instanceof THREE.Mesh) {
@@ -432,6 +442,7 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
       joint.ignoreLimits = false
       robot.updateMatrixWorld(true)
     },
+    setLimits: (joints) => { if (robot) applyMeasuredLimits(robot, joints) },
   }), [robot, gait.mode])
 
   useFrame((state, delta) => {
@@ -575,7 +586,7 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
       <directionalLight position={[-4, 2, 2]} intensity={0.42} color="#4aa8ff" />
       <Grid
         args={[12, 12]}
-        position={[0, 0, gait.mode === 'walk' ? GROUND_HEIGHT : -0.31]}
+        position={[0, 0, gait.mode === 'walk' ? GROUND_HEIGHT : -0.225]}
         rotation={[Math.PI / 2, 0, 0]}
         cellSize={0.25}
         cellThickness={0.45}
@@ -731,6 +742,7 @@ export const RobotViewport = forwardRef<ViewerHandle, {
     resetPose: () => apiRef.current?.resetPose(),
     resetCamera: () => apiRef.current?.resetCamera(),
     setJointDegrees: (jointName, degrees) => apiRef.current?.setJointDegrees(jointName, degrees),
+    setLimits: (joints) => apiRef.current?.setLimits(joints),
   }), [])
 
   return (

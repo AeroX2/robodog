@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { resolveLimit, type MotorMapJoint } from './limits.mjs'
 
 export type LegId = 'front_left' | 'front_right' | 'back_left' | 'back_right'
 
@@ -34,7 +35,7 @@ export type URDFRobotLike = THREE.Object3D & {
 
 export const SPRING_STANCE_DELTA = {
   longitudinal: 0.3374,
-  vertical: 0.3584,
+  vertical: 0.269,
 }
 
 export const LEGS: Record<LegId, {
@@ -87,6 +88,18 @@ const FALLBACK_LIMITS: Record<string, [number, number]> = {
 function getLimits(joint: URDFJointLike): [number, number] {
   const fallback = FALLBACK_LIMITS[joint.name] ?? [0, Math.PI * 2]
   return [joint.limit?.lower ?? fallback[0], joint.limit?.upper ?? fallback[1]]
+}
+
+/** Swaps the URDF's joint limits for the measured ones in motor_map.json. */
+export function applyMeasuredLimits(robot: URDFRobotLike, map: Record<string, MotorMapJoint>) {
+  Object.values(map).forEach((entry) => {
+    const joint = robot.joints[entry.urdf_joint]
+    if (!joint) return
+    joint.limit = {
+      lower: THREE.MathUtils.degToRad(resolveLimit(entry, 0).degrees),
+      upper: THREE.MathUtils.degToRad(resolveLimit(entry, 1).degrees),
+    }
+  })
 }
 
 function currentAngle(joint: URDFJointLike) {
@@ -190,12 +203,14 @@ export function solveLegIK(
   }
 }
 
-// Zero-based motor coordinates: q_new = q_old - old_lower_limit.
+// Zero-based motor coordinates: q_new = q_old - old_lower_limit. The right legs
+// mirror the left. The front thighs stay 5 degrees clear of where their cable
+// plugs hit the hip, which is what sets how tall the robot can stand.
 export const STANDING_POSE: Record<LegId, [number, number, number]> = {
-  front_left: [0.5236, 1.0308, 2.18],
-  front_right: [1.5708, 1.64, 1.71253],
-  back_left: [0.5236, 0.69, 2.1272],
-  back_right: [1.5708, 1.72, 1.71253],
+  front_left: [0.6109, 1.2392, 1.8413],
+  front_right: [1.4835, 1.4316, 2.0512],
+  back_left: [0.6109, 0.8988, 1.7541],
+  back_right: [1.4835, 1.5112, 2.0856],
 }
 
 export function applyStandingPose(robot: URDFRobotLike) {

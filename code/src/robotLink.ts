@@ -4,7 +4,7 @@ export type RobotJoint = {
   urdf_joint: string
   motor_id: string | null
   limits: [number, number]
-  /** A cable plug, not plastic, stops this joint at one end. */
+  /** A cable or its plug, not plastic, stops this joint at one end. */
   plug_stop: boolean
   online: boolean
   /** Where the real joint is, in simulator degrees. Null until captured. */

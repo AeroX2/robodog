@@ -18,7 +18,11 @@ async function requestMap(body?: object): Promise<MotorMap> {
   return result
 }
 
-export function LimitsPanel({ leg, onMove }: { leg: LegId; onMove: (joint: string, degrees: number) => void }) {
+export function LimitsPanel({ leg, onMove, onLimits }: {
+  leg: LegId
+  onMove: (joint: string, degrees: number) => void
+  onLimits: (joints: Record<string, MotorMapJoint>) => void
+}) {
   const [map, setMap] = useState<MotorMap | null>(null)
   const [error, setError] = useState('')
   const [angles, setAngles] = useState<Record<string, number>>({})
@@ -26,6 +30,7 @@ export function LimitsPanel({ leg, onMove }: { leg: LegId; onMove: (joint: strin
   const load = (body?: object) => {
     requestMap(body).then((next) => {
       setMap(next)
+      onLimits(next.joints)
       setError('')
     }).catch((reason: Error) => setError(`Not saved or loaded: ${reason.message}`))
   }

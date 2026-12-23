@@ -170,7 +170,7 @@ function App() {
           </div>
 
           {gaitMode === 'robot' ? <RobotPanel leg={leg} /> : gaitMode === 'limits' ? (
-            <LimitsPanel leg={leg} onMove={(joint, degrees) => viewerRef.current?.setJointDegrees(joint, degrees)} />
+            <LimitsPanel leg={leg} onMove={(joint, degrees) => viewerRef.current?.setJointDegrees(joint, degrees)} onLimits={(joints) => viewerRef.current?.setLimits(joints)} />
           ) : <section className="inspector-section gait-section">
             <div className="section-heading compact">
               <div>
@@ -297,7 +297,7 @@ function App() {
               <div><span>Position error</span><strong>{Number.isFinite(telemetry.error) ? `${(telemetry.error * 1000).toFixed(1)} mm` : '—'}</strong></div>
               <div><span>Iterations</span><strong>{telemetry.iterations}</strong></div>
               <div><span>Method</span><strong>Damped least squares</strong></div>
-              <div><span>Constraints</span><strong>URDF joint limits</strong></div>
+              <div><span>Constraints</span><strong>Measured joint limits</strong></div>
             </div>
             <button className="secondary-action" onClick={() => viewerRef.current?.resetPose()}>
               <RotateCcw size={16} /> {gaitMode === 'walk' ? 'Reset spring stance' : 'Reset minimum pose'}

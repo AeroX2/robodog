@@ -132,6 +132,7 @@ export function robotServer() {
           connecting = true
           try {
             disconnect()
+            reload() // the limits may have been recalculated since the server started
             if (port === 'practice') connectPractice()
             else await connectSerial(port)
           } finally {

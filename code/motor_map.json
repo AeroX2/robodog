@@ -159,16 +159,16 @@
         120
       ],
       "mesh_stop_deg": [
-        null,
-        null
+        30.5,
+        88.5
       ],
       "mesh_stop_firm": [
-        false,
-        false
+        true,
+        true
       ],
       "mesh_stop_by": [
-        null,
-        null
+        "plastic",
+        "plug"
       ],
       "override_deg": [
         null,
@@ -234,16 +234,16 @@
         120
       ],
       "mesh_stop_deg": [
-        null,
-        null
+        31.5,
+        89.5
       ],
       "mesh_stop_firm": [
-        false,
-        false
+        true,
+        true
       ],
       "mesh_stop_by": [
-        null,
-        null
+        "plug",
+        "plastic"
       ],
       "override_deg": [
         null,

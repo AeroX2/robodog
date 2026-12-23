@@ -6,9 +6,9 @@
 //
 // A stop is the first angle, moving out from the middle of the travel, where
 // the length of mesh intersection passes SOLID. Below that it is only surfaces
-// grazing (bearings, covers). The moteus boards and their cable plugs count as
-// solid from the first touch. Not seen: wires (they bend), belts, or stops that
-// are missing from the model.
+// grazing (bearings, covers). The moteus boards, their plugs and the first bit
+// of cable count as solid from the first touch, so the cables never get bent.
+// Not seen: belts, or stops that are missing from the model.
 import fs from 'node:fs'
 import * as THREE from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
@@ -18,12 +18,15 @@ const ROBOT = new URL('../public/robodog/', import.meta.url)
 const OUT = new URL('../motor_map.json', import.meta.url)
 // Model units of intersection length. The knee meshes are clear of each other
 // between stops, so a light touch counts; the thigh pulleys rub a little.
-const SOLID = { thigh: 0.25, knee: 0.1 }
-const PLUG_TOUCH = 0.005 // a board or plug has to clear everything
+const SOLID = { hip: 0.01, thigh: 0.25, knee: 0.1 }
+const PIVOT = 0.05 // the hip pivot shaft always overlaps its hole: ignore contact this close to the axis
+const PLUG_TOUCH = 0.005 // a board, plug or cable has to clear everything
 const FIRM_CHECK = 5 // degrees past the stop; the overlap must have grown by half by then
 const COARSE_STEP = 3 // degrees
 const STEP = 0.5 // degrees
-const OVERTRAVEL = 60 // degrees searched past each URDF limit
+// Degrees searched past each URDF limit. Never widen a hip: the front ones meet
+// no plastic until about 58 degrees past theirs, long after the legs are in the way.
+const OVERTRAVEL = { hip: 0, thigh: 60, knee: 60 }
 const DEG = 180 / Math.PI
 
 const xml = fs.readFileSync(new URL('urdf/robodog.urdf', ROBOT), 'utf8')
@@ -50,11 +53,10 @@ for (const [, name, type, body] of xml.matchAll(/<joint name="([^"]+)" type="(\w
 }
 
 const bvhs = {}
-const electronics = {} // the controller boards, ports and cable plugs on each link
+const electronics = {} // the controller boards, ports, plugs and cables on each link
 for (const [, name, body] of xml.matchAll(/<link name="([^"]+)">([\s\S]*?)<\/link>/g)) {
   electronics[name] = []
   for (const [visual, visualName] of body.matchAll(/<visual name="([^"]+)">[\s\S]*?<\/visual>/g)) {
-    if (visualName.endsWith('_cable')) continue
     const file = fs.readFileSync(new URL(visual.match(/filename="\.\.\/([^"]+)"/)[1], ROBOT))
     const geometry = new STLLoader().parse(file.buffer.slice(file.byteOffset, file.byteOffset + file.length))
     const bvh = new MeshBVH(geometry.applyMatrix4(origin(visual)))
@@ -64,13 +66,17 @@ for (const [, name, body] of xml.matchAll(/<link name="([^"]+)">([\s\S]*?)<\/lin
 }
 
 // Every joint axis in this URDF is +Z in its own frame.
-function overlap(joint, degrees, parentMesh = bvhs[joint.parent], childMesh = bvhs[joint.child]) {
+function overlap(joint, degrees, parentMesh = bvhs[joint.parent], childMesh = bvhs[joint.child], ignoreRadius = 0) {
   const childToParent = joint.origin.clone().multiply(new THREE.Matrix4().makeRotationZ(degrees / DEG))
   const segment = new THREE.Line3()
+  const parentToJoint = joint.origin.clone().invert()
+  const middle = new THREE.Vector3()
   let length = 0
   parentMesh.bvhcast(childMesh, childToParent, {
     intersectsTriangles(a, b) {
-      if (a.intersectsTriangle(b, segment)) length += segment.distance()
+      if (!a.intersectsTriangle(b, segment)) return false
+      segment.getCenter(middle).applyMatrix4(parentToJoint)
+      if (Math.hypot(middle.x, middle.y) >= ignoreRadius) length += segment.distance()
       return false
     },
   })
@@ -85,9 +91,11 @@ function plugOverlap(joint, degrees) {
   return length
 }
 
-function findStop(joint, direction, solid, measure = overlap) {
+const hipOverlap = (joint, degrees) => overlap(joint, degrees, undefined, undefined, PIVOT)
+
+function findStop(joint, direction, part, solid, measure) {
   const middle = ((joint.lower + joint.upper) / 2) * DEG
-  const end = (direction < 0 ? joint.lower : joint.upper) * DEG + direction * OVERTRAVEL
+  const end = (direction < 0 ? joint.lower : joint.upper) * DEG + direction * OVERTRAVEL[part]
   let step = COARSE_STEP
   for (let angle = middle; (end - angle) * direction >= 0; angle += step * direction) {
     if (measure(joint, angle) > solid) {
@@ -104,9 +112,9 @@ function findStop(joint, direction, solid, measure = overlap) {
   return { angle: null, firm: false }
 }
 
-function firstStop(joint, direction, solid) {
-  const plastic = { ...findStop(joint, direction, solid), by: 'plastic' }
-  const plug = { ...findStop(joint, direction, PLUG_TOUCH, plugOverlap), by: 'plug' }
+function firstStop(joint, direction, part) {
+  const plastic = { ...findStop(joint, direction, part, SOLID[part], part === 'hip' ? hipOverlap : overlap), by: 'plastic' }
+  const plug = { ...findStop(joint, direction, part, PLUG_TOUCH, plugOverlap), by: 'plug' }
   if (plug.angle !== null && (plastic.angle === null || (plastic.angle - plug.angle) * direction > 0)) return plug
   return plastic.angle === null ? { ...plastic, by: null } : plastic
 }
@@ -117,11 +125,8 @@ for (const leg of ['front_left', 'front_right', 'back_left', 'back_right']) {
   for (const [part, link] of [['hip', 'top'], ['thigh', 'mid'], ['knee', 'bot']]) {
     const urdfJoint = `${leg}_${link}_leg_link_joint`
     const joint = joints[urdfJoint]
-    // The rear hip meshes overlap the body at every angle, so a stop cannot be
-    // read from them; the front hips never touch it within their travel.
-    const search = part !== 'hip'
-    const lower = search ? firstStop(joint, -1, SOLID[part]) : { angle: null, firm: false, by: null }
-    const upper = search ? firstStop(joint, 1, SOLID[part]) : { angle: null, firm: false, by: null }
+    const lower = firstStop(joint, -1, part)
+    const upper = firstStop(joint, 1, part)
     const key = `${leg}_${part}`
     result[key] = {
       motor_id: previous[key]?.motor_id ?? null,
@@ -132,7 +137,7 @@ for (const leg of ['front_left', 'front_right', 'back_left', 'back_right']) {
       mesh_stop_deg: [lower.angle, upper.angle],
       // false: the surfaces only graze there, so the angle is a guess.
       mesh_stop_firm: [lower.firm, upper.firm],
-      // 'plug': a controller board or its cable plug gets there before the plastic.
+      // 'plug': a controller board, its plug or its cable gets there before the plastic.
       mesh_stop_by: [lower.by, upper.by],
       // Set by hand (cables, real measurements). Wins over everything else.
       override_deg: previous[key]?.override_deg ?? [null, null],

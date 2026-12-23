@@ -26,7 +26,7 @@ function JointCard({ name, id, joint }: { name: string; id: string; joint: Robot
         {joint.ratio !== null && ` · geared ${joint.ratio.toFixed(1)}:1`}
       </p>
       {joint.plug_stop && !joint.armed && (
-        <p className="limit-note is-error">A cable plug stops this joint at one end. H would push it into the hip at up to 5 A, so set these limits by hand.</p>
+        <p className="limit-note is-error">A cable or its plug stops this joint at one end. H would push it into the plastic at up to 5 A, so set these limits by hand.</p>
       )}
       {joint.check_direction && (
         <>

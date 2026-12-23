@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
-    "test": "node --test server/robot_link.test.mjs",
+    "test": "node --test server/robot_link.test.mjs server/pose.test.mjs",
     "preview": "vite preview --host 127.0.0.1"
   },
   "dependencies": {
