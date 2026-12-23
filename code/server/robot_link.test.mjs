@@ -56,13 +56,16 @@ test('enabling holds position, before power without setting limits', () => {
   near(s.actual(), 60, 0.05)
 })
 
-test('moves at the set speed and stops short of the limits', () => {
+test('sends the clamped target immediately and lets the motor set the speed', () => {
   const s = setup()
   s.calibrate()
   s.link.enable(KEY)
   s.link.setGoal(KEY, 999)
+  s.motor.velocity = 3
+  s.run(TICK_MS)
+  near(s.link.sessions.get(KEY).setpoint, 148, 0.001)
   s.run(1000)
-  near(s.link.sessions.get(KEY).setpoint, 80, 1)
+  assert.ok(s.link.anyArmed && s.actual() < 148)
   s.run(6000)
   near(s.actual(), 148)
   s.link.setGoal(KEY, -999)
@@ -107,6 +110,7 @@ test('after a reboot one capture is enough', () => {
 
 test('holds position when the browser goes away', () => {
   const s = setup()
+  s.motor.velocity = 3
   s.calibrate()
   s.link.enable(KEY)
   s.link.setGoal(KEY, 140)
@@ -190,12 +194,12 @@ test('H stays within a calibration saved on the board', () => {
   assert.match(s.link.message, /at 3 A/)
 })
 
-test('H refuses old firmware without moving', () => {
+test('H refuses mismatched firmware without moving', () => {
   const s = withStops()
   s.motor.version = '1.0.0'
   s.link.home(KEY)
   s.run(2000)
-  assert.match(s.link.message, /too old/)
+  assert.match(s.link.message, /does not match RoboDog/)
   assert.ok(!s.bus.log.some(([, command]) => command.startsWith('H cycle')))
 })
 
@@ -298,4 +302,29 @@ test('H retries a dropped status query and sends the motion command once', () =>
   s.run(2000)
   assert.equal(requests, 2)
   assert.equal(s.bus.log.filter(([, command]) => command.startsWith('H cycle')).length, 1)
+})
+
+test('explicit motor direction maps both homed endpoints without asking for confirmation', () => {
+  const s = withStops()
+  const joint = s.map.joints[KEY]
+  joint.motor_direction = -1
+  s.link.home(KEY)
+  s.run(60000)
+  assert.equal(s.link.inspect(KEY).blocker, null)
+  assert.equal(s.link.state().joints[KEY].check_direction, false)
+  s.byHand(-10)
+  near(s.actual(), -10, 0.01)
+  joint.motor_direction = 1
+  near(s.actual(), 150, 0.01)
+  joint.motor_direction = null
+  near(s.actual(), -10, 0.01)
+})
+
+test('enabling refuses a board running a different firmware release', () => {
+  const s = setup()
+  s.calibrate()
+  s.motor.version = '1.3.8'
+  s.link.monitorCommand(ID, 'V')
+  assert.throws(() => s.link.enable(KEY), /Expected 1\.3\.10/)
+  assert.ok(!s.bus.log.some(([, command]) => command === 'ME1'))
 })

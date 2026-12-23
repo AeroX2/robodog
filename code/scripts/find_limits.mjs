@@ -1,5 +1,5 @@
 // Finds where each leg joint's meshes run into its parent link, and writes the
-// result to code/motor_map.json. Motor IDs, gearing and limit overrides
+// result to code/motor_map.json. Motor IDs, gearing, directions and overrides
 // already filled in there are kept.
 //
 //   node code/scripts/find_limits.mjs
@@ -132,6 +132,8 @@ for (const leg of ['front_left', 'front_right', 'back_left', 'back_right']) {
       motor_id: previous[key]?.motor_id ?? null,
       // Learned when both limits are captured on the real robot. Negative: runs backwards.
       motor_rad_per_deg: previous[key]?.motor_rad_per_deg ?? null,
+      // Chosen in the Limits tab; left out until then.
+      ...(previous[key]?.motor_direction !== undefined && { motor_direction: previous[key].motor_direction }),
       urdf_joint: urdfJoint,
       urdf_deg: [joint.lower * DEG, joint.upper * DEG].map((v) => Number(v.toFixed(1))),
       mesh_stop_deg: [lower.angle, upper.angle],

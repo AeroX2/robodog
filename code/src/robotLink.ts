@@ -29,7 +29,6 @@ export type RobotState = {
   connected: string | null
   joints: Record<string, RobotJoint>
   unassigned: { id: string; turns: number }[]
-  settings: { speed: number } | null
   message: string
 }
 
@@ -39,7 +38,7 @@ const hot = import.meta.hot
 
 /** The newest state, for code that runs every frame. */
 export const live: { state: RobotState } = {
-  state: { monitor: { boards: [], messages: [] }, connected: null, joints: {}, unassigned: [], settings: null, message: '' },
+  state: { monitor: { boards: [], messages: [] }, connected: null, joints: {}, unassigned: [], message: '' },
 }
 hot?.on('robot:state', (state: RobotState) => { live.state = state })
 

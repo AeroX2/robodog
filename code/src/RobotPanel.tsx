@@ -100,25 +100,22 @@ export function RobotPanel({ leg }: { leg: LegId }) {
         </>
       ) : (
         <>
+          <div className="robot-row">
+            <button type="button" className="robot-disconnect" onClick={() => tellRobot('disconnect')}>Disconnect</button>
+          </div>
+          <button type="button" className="robot-stop" onClick={() => tellRobot('stop')}>Stop all motors (Esc)</button>
           <CanMonitor monitor={state.monitor} />
-          <button className="robot-stop" onClick={() => tellRobot('stop')}>Stop all motors (Esc)</button>
           <p className="limit-note">Legs go limp when stopped, so support the robot. H pushes into both stops at up to 5 A, so keep the leg clear and watch any cables. This is not an emergency stop: keep a way to cut motor power.</p>
         </>
       )}
       {state.message && <p className="limit-note is-error" role="status">{state.message}</p>}
-      {state.connected && state.settings && (
+      {state.connected && (
         <>
-          <label className="robot-setting">Speed <output>{state.settings.speed}°/s</output>
-            <input type="range" min={5} max={90} step={5} value={state.settings.speed} onChange={(event) => tellRobot('setting', { name: 'speed', value: Number(event.target.value) })} />
-          </label>
           {PARTS.map((part) => {
             const id = `${leg}_${part}`
             const joint = state.joints[id]
             return joint && <JointCard key={id} id={id} name={title(part)} joint={joint} />
           })}
-          <div className="robot-row">
-            <button onClick={() => tellRobot('disconnect')}>Disconnect</button>
-          </div>
           {state.unassigned.length > 0 && (
             <div className="limit-joint">
               <p className="limit-note">Motors without a joint. Turn one by hand to see which it is, then enter its ID in the Limits tab.</p>

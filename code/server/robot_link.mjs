@@ -18,7 +18,8 @@ const LOST_MS = 2000 // silent for this long may mean a reboot, which moves zero
 const CLIENT_LOST_MS = 2500 // no browser: hold position
 const LIMIT_MARGIN = 2 // degrees kept clear of each limit
 const OUTSIDE_TOLERANCE = 5 // degrees past a limit that enabling still accepts
-const BLOCKED_DEG = 15 // this far behind for BLOCKED_MS means something is in the way
+const BLOCKED_DEG = 15 // Check for progress when this far from the target.
+const PROGRESS_RAD = 0.01
 const BLOCKED_MS = 500
 const RESEND_MS = 500
 const MIN_CAPTURE_RAD = 0.5
@@ -26,7 +27,9 @@ const MOTOR_READY = 4 // SimpleFOC FOCMotorStatus::motor_ready
 // H cycle <amps> <max travel> <speed> <min stroke>, in motor radians.
 // See firmware/src/app/rotation_limits.cpp in moteus-controller.
 export const HOME = { amps: 5, travel: 100, speed: 5, minimum: 1 }
-const HOME_FIRMWARE = [1, 3, 4] // the first version with H cycle
+// Match custom_firmware_version in moteus-controller/firmware/platformio.ini.
+export const REQUIRED_FIRMWARE = '1.3.10'
+const VERSION_RETRY_MS = 1000
 const HOME_REST_MS = 1000 // the board wants 500 ms at rest before it starts
 const HOME_QUERY_INTERVAL_MS = 120
 const HOME_PREFLIGHT_TIMEOUT_MS = 2500
@@ -34,15 +37,11 @@ const HOME_REPLY_MS = 1000
 const HOME_GEARING_TOLERANCE = 0.1 // a bigger change than this may be a jam
 const HOME_FAILED = /^(Stall|Stopped|Invalid|Short stroke|Unstable|Driver or|Timeout|No contact|Center blocked|Center overshoot|Shaft |Travel exceeded|Check |Motor enabled|Rejected|Waiting|Need |Stroke mismatch|Search speed|Auto travel|FW )/
 const HOME_PHASES = [['Seeking minimum', 'min'], ['Seeking maximum', 'max'], ['Centering', 'center']]
-export const SETTING_RANGES = { speed: [5, 90] }
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value))
 const spoken = (key) => key.replaceAll('_', ' ')
 
-function olderThan(version, wanted) {
-  for (let i = 0; i < wanted.length; i += 1) if (version[i] !== wanted[i]) return version[i] < wanted[i]
-  return false
-}
+const versionMismatch = (version) => `Firmware ${version} does not match RoboDog. Expected ${REQUIRED_FIRMWARE}.`
 
 export function encodeCommand(id, command) {
   const bytes = Buffer.from(command + '\0', 'ascii')
@@ -67,10 +66,8 @@ export class RobotLink {
     }
     this.boards = new Map()
     this.sessions = new Map()
-    this.settings = { speed: 20 }
     this.message = ''
     this.lastClient = now()
-    this.lastTick = now()
     this.repeatStop = false
     this.homing = null // the one H search in progress
   }
@@ -115,7 +112,7 @@ export class RobotLink {
       let board = this.boards.get(id)
       if (!board || now - board.seen > LOST_MS) {
         this.forget(id)
-        board = { ready: null }
+        board = { ready: null, version: null, versionRequestedAt: -Infinity }
         this.boards.set(id, board)
         this.send(id, 'I') // init status: did it start up healthy?
         this.send(id, 'U40') // report position every 40 ms
@@ -133,7 +130,10 @@ export class RobotLink {
     } else if (data[0] === 0x04) {
       const text = data.subarray(1).toString('latin1').replace(/\0.*$/s, '').trim()
       this.record(id, 'RX', text)
-      if (this.homing?.id === id) this.homingReply(text)
+      const version = text.match(/^FW (\d+\.\d+\.\d+)(?:\+|$)/)?.[1]
+      const board = this.boards.get(id)
+      if (board && version) board.version = version
+      if (this.homing?.id === id) this.homingReply(text, version)
     } else if (data[0] === 0x01 && data.length >= 8) {
       this.record(id, 'RX', `Driver ready=${data[2]} fault=${data[3]} registers=${data.subarray(1, 8).toString('hex')}`)
     }
@@ -157,12 +157,14 @@ export class RobotLink {
     const online = age < STALE_MS
     const limits = [resolveLimit(joint, 0), resolveLimit(joint, 1)]
     let gearing = joint.motor_rad_per_deg
+    if (gearing && joint.motor_direction) gearing = Math.abs(gearing) * joint.motor_direction
     let reference = session?.reference ?? null
     const home = session?.home
     if (home) {
       // The two stops H found are the two limits in the simulator.
-      gearing = (home.sign * (home.high - home.low)) / (limits[1].degrees - limits[0].degrees)
-      reference = { degrees: limits[0].degrees, motor: home.sign > 0 ? home.low : home.high }
+      const sign = joint.motor_direction ?? home.sign
+      gearing = (sign * (home.high - home.low)) / (limits[1].degrees - limits[0].degrees)
+      reference = { degrees: limits[0].degrees, motor: sign > 0 ? home.low : home.high }
     }
     const known = online && gearing && reference
     const actual = known ? reference.degrees + (board.angle - reference.motor) / gearing : null
@@ -172,8 +174,10 @@ export class RobotLink {
     else if (this.homing?.key === key) blocker = 'Finding its limits'
     else if (limits.some((limit) => limit.unsure)) blocker = 'Confirm both limits in the Limits tab'
     else if (actual === null) blocker = 'Run H to find its limits'
-    else if (home && !home.checked) blocker = 'Check the direction first'
+    else if (home && !home.checked && !joint.motor_direction) blocker = 'Check the direction first'
     else if (board.ready !== true) blocker = board.ready === null ? 'Waiting for motor status' : 'Motor did not start up properly'
+    else if (!board.version) blocker = 'Waiting for firmware version'
+    else if (board.version !== REQUIRED_FIRMWARE) blocker = versionMismatch(board.version)
     else if (actual < limits[0].degrees - OUTSIDE_TOLERANCE || actual > limits[1].degrees + OUTSIDE_TOLERANCE) blocker = 'Position is outside its limits: capture it again'
     return { joint, board, session, online, limits, gearing, reference, actual, blocker }
   }
@@ -192,11 +196,10 @@ export class RobotLink {
     this.send(id, 'S')
   }
 
-  homingReply(text) {
+  homingReply(text, version) {
     const homing = this.homing
     if (homing.phase === 'check') {
-      const version = text.match(/^FW (\d+)\.(\d+)\.(\d+)/)
-      if (version) homing.version = version.slice(1).map(Number)
+      if (version) homing.version = version
       if (/^(Saved only|No calibration|Referenced)/.test(text)) homing.status = true
       const saved = text.match(/cap A=([\d.]+) rad=([\d.]+)/)
       if (saved) homing.saved = { amps: Number(saved[1]), travel: Number(saved[2]) }
@@ -229,24 +232,25 @@ export class RobotLink {
     if (!(high - low >= HOME.minimum)) return this.homingFailed('the board reported no usable range')
     this.homing = null
     this.send(id, 'S')
-    const before = this.readMap().joints[key].motor_rad_per_deg
+    const joint = this.readMap().joints[key]
+    const before = joint.motor_rad_per_deg
     const session = this.session(key)
-    session.home = { low, high, sign: before < 0 ? -1 : 1, checked: false }
+    session.home = { low, high, sign: before ? Math.sign(before) : joint.motor_direction ?? 1, checked: false }
     const { gearing } = this.inspect(key)
     this.message = `Found both limits of ${spoken(key)}${amps < HOME.amps ? ` at ${amps} A` : ''}.`
-    if (!before) return
-    if (Math.abs(gearing / before - 1) > HOME_GEARING_TOLERANCE) {
-      this.message = `${spoken(key)} moved a different distance than last time. Check nothing jammed it, then check the direction again.`
+    if (!before && !joint.motor_direction) return
+    if (before && Math.abs(Math.abs(gearing / before) - 1) > HOME_GEARING_TOLERANCE) {
+      this.message = `${spoken(key)} moved a different distance than last time. ${joint.motor_direction ? 'Check nothing jammed it.' : 'Check nothing jammed it, then check the direction again.'}`
       return
     }
     session.home.checked = true
-    this.saveGearing(key, gearing)
+    this.saveGearing(key, Math.abs(gearing) * session.home.sign)
   }
 
   /** H cannot tell which stop is which, so the user checks once per joint. */
   confirmDirection(key, matches) {
     const { home } = this.session(key)
-    if (!home || home.checked) return
+    if (!home || home.checked || this.readMap().joints[key].motor_direction) return
     if (!matches) home.sign *= -1
     home.checked = true
     this.saveGearing(key, this.inspect(key).gearing)
@@ -261,8 +265,8 @@ export class RobotLink {
     if (homing.phase === 'check') {
       if (homing.init && (homing.init.errors !== 0 || homing.init.status !== MOTOR_READY))
         return this.homingFailed(`the board reported initialization errors 0x${homing.init.errors.toString(16)}, motor status ${homing.init.status} (expected 4)`)
-      if (homing.version && olderThan(homing.version, HOME_FIRMWARE))
-        return this.homingFailed(`firmware ${homing.version.join('.')} is too old, it needs ${HOME_FIRMWARE.join('.')} or newer`)
+      if (homing.version && homing.version !== REQUIRED_FIRMWARE)
+        return this.homingFailed(versionMismatch(homing.version))
       const query = !homing.init ? 'I'
         : !homing.version ? 'V'
         : !homing.status ? 'H ?' : null
@@ -275,7 +279,7 @@ export class RobotLink {
         return
       }
       if (waited < HOME_REST_MS) return
-      const speed = olderThan(homing.version, [1, 3, 5]) ? 2 : HOME.speed
+      const speed = HOME.speed
       // A calibration saved on the board caps what H may ask for.
       homing.amps = Math.min(HOME.amps, homing.saved?.amps ?? Infinity)
       const travel = Math.min(HOME.travel, homing.saved?.travel ?? Infinity)
@@ -313,7 +317,7 @@ export class RobotLink {
     if (blocker) throw new Error(blocker)
     const session = this.session(key)
     if (session.armed) return
-    Object.assign(session, { armed: true, goal: actual, setpoint: actual, behindSince: null, sentAt: this.now() })
+    Object.assign(session, { armed: true, goal: actual, setpoint: actual, progress: null, clientLost: false, sentAt: this.now() })
     // The firmware captures the shaft angle when enabling.
     this.send(joint.motor_id, 'ME1')
     this.message = ''
@@ -343,12 +347,6 @@ export class RobotLink {
     session.goal = clamp(degrees, limits[0].degrees + LIMIT_MARGIN, limits[1].degrees - LIMIT_MARGIN)
   }
 
-  setSetting(name, value) {
-    const range = SETTING_RANGES[name]
-    if (!range || !Number.isFinite(value)) return
-    this.settings[name] = clamp(value, ...range)
-  }
-
   get anyArmed() {
     return this.homing !== null || [...this.sessions.values()].some((session) => session.armed)
   }
@@ -359,26 +357,39 @@ export class RobotLink {
 
   tick() {
     const now = this.now()
-    const seconds = Math.min(0.1, (now - this.lastTick) / 1000)
-    this.lastTick = now
     if (this.repeatStop) {
       this.repeatStop = false
       if (!this.anyArmed) for (const id of this.boards.keys()) this.send(id, 'S')
     }
     const clientLost = now - this.lastClient > CLIENT_LOST_MS
     if (this.homing) this.tickHoming(now, clientLost)
+    else {
+      for (const [id, board] of this.boards) {
+        if (board.version || now - board.seen >= STALE_MS || now - board.versionRequestedAt < VERSION_RETRY_MS) continue
+        board.versionRequestedAt = now
+        this.send(id, 'V')
+        break
+      }
+    }
     for (const [key, session] of this.sessions) {
       if (!session.armed) continue
       const name = spoken(key)
-      const { joint, online, gearing, reference, actual } = this.inspect(key)
+      const { joint, board, online, gearing, reference, actual } = this.inspect(key)
       if (!online || actual === null) return this.stop(`Lost contact with ${name}. All motors are off.`)
-      if (Math.abs(actual - session.setpoint) > BLOCKED_DEG) {
-        session.behindSince ??= now
-        if (now - session.behindSince > BLOCKED_MS) return this.stop(`${name} could not follow. Something may be in the way. All motors are off.`)
-      } else session.behindSince = null
-      if (clientLost) session.goal = session.setpoint
-      const step = this.settings.speed * seconds
-      const next = session.setpoint + clamp(session.goal - session.setpoint, -step, step)
+      if (board.version !== REQUIRED_FIRMWARE) return this.stop(versionMismatch(board.version))
+      if (clientLost) session.goal = session.clientLost ? session.setpoint : actual
+      session.clientLost = clientLost
+      const next = session.goal
+      const remaining = next - actual
+      const direction = Math.sign(remaining)
+      if (Math.abs(remaining) <= BLOCKED_DEG) {
+        session.progress = null
+      } else if (!session.progress || session.progress.direction !== direction ||
+                 direction * (actual - session.progress.angle) * Math.abs(gearing) >= PROGRESS_RAD) {
+        session.progress = { angle: actual, direction, since: now }
+      } else if (now - session.progress.since > BLOCKED_MS) {
+        return this.stop(`${name} could not follow. Something may be in the way. All motors are off.`)
+      }
       if (next !== session.setpoint || now - session.sentAt > RESEND_MS) {
         session.setpoint = next
         session.sentAt = now
@@ -404,13 +415,13 @@ export class RobotLink {
         armed: session?.armed ?? false,
         goal: session?.armed ? session.goal : null,
         homing: this.homing?.key === key ? this.homing.phase : null,
-        check_direction: Boolean(session?.home && !session.home.checked),
+        check_direction: Boolean(session?.home && !session.home.checked && !joint.motor_direction),
         captured: (session?.ends ?? [null, null]).map(Boolean),
         ratio: gearing ? Math.abs(gearing) * DEG : null,
       }
     }
     const unassigned = [...this.boards].filter(([id, board]) => !assigned.has(id) && this.now() - board.seen < LOST_MS)
       .map(([id, board]) => ({ id, turns: board.angle / (2 * Math.PI) }))
-    return { joints, unassigned, settings: this.settings, message: this.message }
+    return { joints, unassigned, message: this.message }
   }
 }

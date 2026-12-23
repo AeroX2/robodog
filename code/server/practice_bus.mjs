@@ -1,3 +1,5 @@
+import { REQUIRED_FIRMWARE } from './robot_link.mjs'
+
 // Twelve pretend motors that answer like the real firmware, for trying the
 // simulator (and testing the link) without a robot.
 const PERIOD_MS = 40
@@ -12,7 +14,7 @@ export class PracticeBus {
   constructor(ids, receive) {
     this.receive = receive
     this.log = []
-    this.motors = new Map(ids.map((id) => [id, { angle: 0, target: 0, velocity: 100, led: false, on: false, stuck: false, silent: false, stops: [-15, 15], version: '1.3.8', found: null, saved: null, cycle: null }]))
+    this.motors = new Map(ids.map((id) => [id, { angle: 0, target: 0, velocity: 100, led: false, on: false, stuck: false, silent: false, stops: [-15, 15], version: REQUIRED_FIRMWARE, found: null, saved: null, cycle: null }]))
   }
 
   send(id, command) {
