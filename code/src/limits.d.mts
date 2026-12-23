@@ -5,6 +5,7 @@ export type MotorMapJoint = {
   motor_id: string | null
   /** Motor shaft radians per simulator degree; negative if the motor runs backwards. */
   motor_rad_per_deg: number | null
+  motor_direction?: 1 | -1 | null
   urdf_joint: string
   urdf_deg: Pair<number>
   mesh_stop_deg: Pair<number | null>

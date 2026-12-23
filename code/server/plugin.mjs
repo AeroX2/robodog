@@ -24,6 +24,8 @@ function applyEdit(joints, name, edit) {
     if (owner) throw new Error(`${id} is already used by ${owner.replaceAll('_', ' ')}.`)
     joint.motor_id = id
   }
+  if ('motor_direction' in edit && ![null, 1, -1].includes(edit.motor_direction))
+    throw new Error('Choose a valid motor direction.')
   if ('override_deg' in edit) {
     const pair = edit.override_deg
     if (!Array.isArray(pair) || pair.length !== 2 || !pair.every(numberOrNull)) throw new Error('Limits must be two angles.')
@@ -38,6 +40,7 @@ function applyEdit(joints, name, edit) {
     // The motor turns just as far between the stops, now over a new range.
     if (joint.motor_rad_per_deg) joint.motor_rad_per_deg *= before / span()
   }
+  if ('motor_direction' in edit) joint.motor_direction = edit.motor_direction
 }
 
 /** Serves motor_map.json and connects the simulator to the robot. */
@@ -147,7 +150,6 @@ export function robotServer() {
         enable: ({ joint }) => connection?.link.enable(joint),
         disable: ({ joint }) => connection?.link.disable(joint),
         goal: ({ joint, degrees }) => connection?.link.setGoal(joint, degrees),
-        setting: ({ name, value }) => connection?.link.setSetting(name, value),
         stop: () => connection?.link.stop(),
       }
 
@@ -167,7 +169,7 @@ export function robotServer() {
         server.ws.send('robot:state', {
           connected: connection?.label ?? null,
           monitor: connection?.link.monitorState() ?? { boards: [], messages: [] },
-          ...(connection?.link.state() ?? { joints: {}, unassigned: [], settings: null, message: status }),
+          ...(connection?.link.state() ?? { joints: {}, unassigned: [], message: status }),
         })
       }, TICK_MS)
       server.httpServer?.once('close', () => {
@@ -185,14 +187,18 @@ export function robotServer() {
             let body = ''
             for await (const chunk of request) body += chunk
             const { joint, edit } = JSON.parse(body)
-            if (connection?.link.anyArmed) throw new Error('Turn the motors off before changing limits or IDs.')
+            if (connection?.link.anyArmed) throw new Error('Turn the motors off before changing limits, directions, or IDs.')
             if (!Object.hasOwn(map.joints, joint)) throw new Error('Unknown joint.')
             const before = map.joints[joint].motor_id
             applyEdit(map.joints, joint, edit)
             if (map.joints[joint].motor_id !== before) {
               // A different motor: nothing learned about the old one applies.
               map.joints[joint].motor_rad_per_deg = null
+              if (!('motor_direction' in edit)) delete map.joints[joint].motor_direction
               if (connection) connection.link.sessions.delete(joint)
+            }
+            if ('motor_direction' in edit && connection?.label === 'Practice motors') {
+              connection.link.readMap().joints[joint].motor_direction = edit.motor_direction
             }
             // Limits H found follow the new angles; ones set by hand do not.
             const session = 'override_deg' in edit && connection?.link.sessions.get(joint)

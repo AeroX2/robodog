@@ -84,6 +84,19 @@ export function LimitsPanel({ leg, onMove }: { leg: LegId; onMove: (joint: strin
               ))}
             </div>
             <div className="limit-motor">
+              <label>Motor direction
+                <select
+                  aria-label={`${part} motor direction`}
+                  value={joint.motor_direction ?? ''}
+                  onChange={(event) => load({ joint: key, edit: {
+                    motor_direction: event.target.value === '' ? null : Number(event.target.value),
+                  } })}
+                >
+                  <option value="">Use learned direction</option>
+                  <option value="1">Same as simulator</option>
+                  <option value="-1">Opposite to simulator</option>
+                </select>
+              </label>
               <label>Motor ID
                 <input
                   key={`${key}-${joint.motor_id}`}
