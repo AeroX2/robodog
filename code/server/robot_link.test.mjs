@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PracticeBus } from './practice_bus.mjs'
-import { RobotLink, TICK_MS } from './robot_link.mjs'
+import { encodeCommand, RobotLink, TICK_MS } from './robot_link.mjs'
 
 const ID = '1F4383B7'
 const KEY = 'front_left_thigh'
@@ -46,12 +46,12 @@ test('capturing both limits finds gearing, direction and position', () => {
   near(s.actual(), 60, 0.01)
 })
 
-test('enabling holds position, with limits set before power', () => {
+test('enabling holds position, before power without setting limits', () => {
   const s = setup()
   s.calibrate()
   s.bus.log.length = 0
   s.link.enable(KEY)
-  assert.deepEqual(s.bus.log.map(([, command]) => command.match(/^(MLC|MLV|C a|ME1|M)/)[0]), ['MLC', 'MLV', 'C a', 'M', 'ME1'])
+  assert.deepEqual(s.bus.log.map(([, command]) => command), ['ME1'])
   s.run(1000)
   near(s.actual(), 60, 0.05)
 })
@@ -152,7 +152,7 @@ test('H maps the two stops onto the simulator limits', () => {
   s.link.home(KEY)
   assert.throws(() => s.link.enable(KEY), /Finding/)
   s.run(60000)
-  assert.ok(s.bus.log.some(([, command]) => command === 'H cycle 5 200 2 5 1'))
+  assert.ok(s.bus.log.some(([, command]) => command === 'H cycle 5 100 5 1'))
   assert.equal(s.link.homing, null)
   near(s.actual(), 70, 0.01)
   assert.throws(() => s.link.enable(KEY), /direction/)
@@ -186,7 +186,7 @@ test('H stays within a calibration saved on the board', () => {
   s.motor.saved = { low: 0, high: 25, amps: 3, travel: 60 }
   s.link.home(KEY)
   s.run(60000)
-  assert.ok(s.bus.log.some(([, command]) => command === 'H cycle 3 60 2 5 1'))
+  assert.ok(s.bus.log.some(([, command]) => command === 'H cycle 3 60 5 1'))
   assert.match(s.link.message, /at 3 A/)
 })
 
@@ -217,4 +217,85 @@ test('H stops on a stall, a closed page, lost contact and Stop', () => {
     assert.equal(s.bus.log.at(-1)[1], 'S')
     assert.equal(s.actual(), null)
   }
+})
+
+test('serial H cycle uses an extended CAN frame and a padded FD payload', () => {
+  const command = 'H cycle 5 60 2 5 1'
+  const [can, ext, id, hex, flags] = encodeCommand(ID, command).trim().split(' ')
+  assert.deepEqual([can, ext, id, flags], ['can', 'ext', ID, 'Fb'])
+  const data = Buffer.from(hex, 'hex')
+  assert.equal(data.length, 20)
+  assert.deepEqual(data.subarray(0, command.length), Buffer.from(command))
+  assert.ok(data.subarray(command.length).every((byte) => byte === 0))
+})
+
+test('monitor shows live boards, logs replies, and forwards typed commands', () => {
+  const { link, bus } = setup()
+  assert.equal(link.monitorState().boards[0].id, ID)
+  link.monitorCommand(ID, 'L?')
+  assert.deepEqual(link.monitorState().messages.slice(-2), [
+    { id: ID, direction: 'TX', text: 'L?' },
+    { id: ID, direction: 'RX', text: 'LED1 PC2 LOW' },
+  ])
+  for (const command of ['MLC5', 'MLV20', 'MLC?', 'MLV?', 'ME1', 'M1.25', 'H cycle 5 60 2 5 1']) {
+    link.monitorCommand(ID, command)
+    assert.deepEqual(bus.log.at(-1), [ID, command])
+  }
+})
+
+test('monitor H and H find limits use the managed homing sequence', () => {
+  for (const command of ['H', 'H find limits']) {
+    const s = setup()
+    const { link, bus } = s
+    link.monitorCommand(ID, command)
+    assert.equal(link.homing.key, KEY)
+    assert.equal(link.homing.phase, 'check')
+    s.run(500)
+    assert.ok(bus.log.some(([, sent]) => sent === 'H ?'))
+    assert.ok(!bus.log.some(([, sent]) => sent === command))
+  }
+})
+
+test('H uses its defaults without issuing current or velocity limit commands', () => {
+  const s = withStops()
+  s.link.home(KEY)
+  s.run(2000)
+  const commands = s.bus.log.map(([, command]) => command)
+  assert.ok(commands.includes('H cycle 5 100 5 1'))
+  assert.ok(!commands.some((command) => /^ML[CV]/.test(command)))
+})
+
+test('H refreshes cached initialization status before starting', () => {
+  const s = withStops()
+  s.link.boards.get(ID).ready = null
+  s.link.home(KEY)
+  s.run(2000)
+  assert.ok(s.bus.log.some(([, command]) => command.startsWith('H cycle')))
+})
+
+test('H reports the actual initialization status and does not move a faulted board', () => {
+  const s = withStops()
+  const send = s.bus.send.bind(s.bus)
+  s.bus.send = (id, command) => {
+    if (command === 'I') s.link.receive(`rcv ${id} 0310030000000000 E b F`)
+    else send(id, command)
+  }
+  s.link.home(KEY)
+  s.run(2000)
+  assert.match(s.link.message, /errors 0x10, motor status 3/)
+  assert.ok(!s.bus.log.some(([, command]) => command.startsWith('H cycle')))
+})
+
+test('H retries a dropped status query and sends the motion command once', () => {
+  const s = withStops()
+  const send = s.bus.send.bind(s.bus)
+  let requests = 0
+  s.bus.send = (id, command) => {
+    if (command === 'H ?' && ++requests === 1) return
+    send(id, command)
+  }
+  s.link.home(KEY)
+  s.run(2000)
+  assert.equal(requests, 2)
+  assert.equal(s.bus.log.filter(([, command]) => command.startsWith('H cycle')).length, 1)
 })
