@@ -23,11 +23,12 @@
       "override_deg": [
         null,
         null
-      ]
+      ],
+      "motor_direction": -1
     },
     "front_left_thigh": {
       "motor_id": "1F4383B7",
-      "motor_rad_per_deg": null,
+      "motor_rad_per_deg": -0.11568922155688623,
       "urdf_joint": "front_left_mid_leg_link_joint",
       "urdf_deg": [
         0,
@@ -48,11 +49,12 @@
       "override_deg": [
         null,
         null
-      ]
+      ],
+      "motor_direction": -1
     },
     "front_left_knee": {
       "motor_id": "1F3683B3",
-      "motor_rad_per_deg": null,
+      "motor_rad_per_deg": 0.17910702947845805,
       "urdf_joint": "front_left_bot_leg_link_joint",
       "urdf_deg": [
         0,
@@ -73,7 +75,8 @@
       "override_deg": [
         null,
         null
-      ]
+      ],
+      "motor_direction": 1
     },
     "front_right_hip": {
       "motor_id": "1F1283CA",
@@ -98,11 +101,12 @@
       "override_deg": [
         null,
         null
-      ]
+      ],
+      "motor_direction": 1
     },
     "front_right_thigh": {
       "motor_id": "1F6E83CF",
-      "motor_rad_per_deg": null,
+      "motor_rad_per_deg": 0.21371460674157305,
       "urdf_joint": "front_right_mid_leg_link_joint",
       "urdf_deg": [
         0,
@@ -123,11 +127,12 @@
       "override_deg": [
         null,
         null
-      ]
+      ],
+      "motor_direction": 1
     },
     "front_right_knee": {
       "motor_id": "1F1383EE",
-      "motor_rad_per_deg": null,
+      "motor_rad_per_deg": 0.18174195011337868,
       "urdf_joint": "front_right_bot_leg_link_joint",
       "urdf_deg": [
         0,
@@ -148,11 +153,12 @@
       "override_deg": [
         null,
         null
-      ]
+      ],
+      "motor_direction": 1
     },
     "back_left_hip": {
       "motor_id": "1F7883C6",
-      "motor_rad_per_deg": null,
+      "motor_rad_per_deg": -0.14163083333333332,
       "urdf_joint": "back_left_top_leg_link_joint",
       "urdf_deg": [
         0,
@@ -173,11 +179,12 @@
       "override_deg": [
         null,
         null
-      ]
+      ],
+      "motor_direction": -1
     },
     "back_left_thigh": {
-      "motor_id": "1F7B83C1",
-      "motor_rad_per_deg": null,
+      "motor_id": "1F3083C3",
+      "motor_rad_per_deg": 0.06552450331125828,
       "urdf_joint": "back_left_mid_leg_link_joint",
       "urdf_deg": [
         0,
@@ -198,11 +205,12 @@
       "override_deg": [
         null,
         null
-      ]
+      ],
+      "motor_direction": -1
     },
     "back_left_knee": {
-      "motor_id": "1F3083C3",
-      "motor_rad_per_deg": null,
+      "motor_id": "1F7B83C1",
+      "motor_rad_per_deg": 0.1765887640449438,
       "urdf_joint": "back_left_bot_leg_link_joint",
       "urdf_deg": [
         0,
@@ -223,7 +231,8 @@
       "override_deg": [
         null,
         null
-      ]
+      ],
+      "motor_direction": 1
     },
     "back_right_hip": {
       "motor_id": "1F7083B7",
@@ -248,11 +257,12 @@
       "override_deg": [
         null,
         null
-      ]
+      ],
+      "motor_direction": -1
     },
     "back_right_thigh": {
       "motor_id": "1F0C83EA",
-      "motor_rad_per_deg": null,
+      "motor_rad_per_deg": -0.12044238410596028,
       "urdf_joint": "back_right_mid_leg_link_joint",
       "urdf_deg": [
         0,
@@ -273,11 +283,12 @@
       "override_deg": [
         null,
         null
-      ]
+      ],
+      "motor_direction": -1
     },
     "back_right_knee": {
       "motor_id": "1F7383D1",
-      "motor_rad_per_deg": null,
+      "motor_rad_per_deg": -0.17777797752808988,
       "urdf_joint": "back_right_bot_leg_link_joint",
       "urdf_deg": [
         0,
@@ -298,7 +309,8 @@
       "override_deg": [
         null,
         null
-      ]
+      ],
+      "motor_direction": -1
     }
   }
 }

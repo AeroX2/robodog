@@ -120,6 +120,7 @@ export function solveLegIK(
   legId: LegId,
   target: THREE.Vector3,
   tolerance = 0.004,
+  fixedHip = false,
 ): IKResult {
   const definition = LEGS[legId]
   const joints = definition.joints.map((name) => robot.joints[name]).filter(Boolean)
@@ -144,13 +145,16 @@ export function solveLegIK(
     robot.updateMatrixWorld(true)
     endEffector.getWorldPosition(current)
     errorVector.copy(target).sub(current)
+    if (fixedHip) errorVector.x = 0
     error = errorVector.length()
     if (error < tolerance) break
 
     joints.forEach((joint, index) => {
+      if (fixedHip && index === 0) return
       joint.getWorldPosition(jointPosition)
       axis.copy(joint.axis ?? new THREE.Vector3(0, 0, 1)).transformDirection(joint.matrixWorld)
-      columns[index].copy(current).sub(jointPosition).crossVectors(axis, current.clone().sub(jointPosition))
+      columns[index].crossVectors(axis, current.clone().sub(jointPosition))
+      if (fixedHip) columns[index].x = 0
     })
 
     const damping = 0.055
@@ -173,6 +177,7 @@ export function solveLegIK(
     correction.copy(errorVector).applyMatrix3(inverse)
 
     joints.forEach((joint, index) => {
+      if (fixedHip && index === 0) return
       const rawStep = columns[index].dot(correction) * 0.82
       const step = THREE.MathUtils.clamp(rawStep, -0.14, 0.14)
       setJointAngle(joint, currentAngle(joint) + step)
@@ -180,14 +185,22 @@ export function solveLegIK(
   }
 
   robot.updateMatrixWorld(true)
-  endEffector.getWorldPosition(current)
-  error = current.distanceTo(target)
 
+  return describeLegPose(robot, legId, target, tolerance, iterations, fixedHip)
+}
+
+export function describeLegPose(
+  robot: URDFRobotLike, legId: LegId, target: THREE.Vector3,
+  tolerance = 0.004, iterations = 0, fixedHip = false,
+): IKResult {
+  const { joints: names, endEffector } = LEGS[legId]
+  const actual = findObject(robot, endEffector)?.getWorldPosition(new THREE.Vector3()) ?? new THREE.Vector3()
+  const error = fixedHip ? Math.hypot(actual.y - target.y, actual.z - target.z) : actual.distanceTo(target)
   return {
     converged: error < tolerance,
     error,
     iterations,
-    joints: joints.map((joint, index) => {
+    joints: names.map((name) => robot.joints[name]).filter(Boolean).map((joint, index) => {
       const [lower, upper] = getLimits(joint)
       const radians = currentAngle(joint)
       return {
@@ -199,7 +212,7 @@ export function solveLegIK(
         upper,
       }
     }),
-    actual: [current.x, current.y, current.z],
+    actual: [actual.x, actual.y, actual.z],
   }
 }
 

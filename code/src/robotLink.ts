@@ -21,14 +21,26 @@ export type RobotJoint = {
   ratio: number | null
 }
 
+export type CanMessage = {
+  id: string
+  direction: 'RX' | 'TX' | 'ERROR'
+  text: string
+  time: number
+  sequence: number
+}
+
 export type RobotState = {
   monitor: {
     boards: { id: string; angle: number; velocity: number | null; ready: boolean | null }[]
-    messages: { id: string; direction: 'RX' | 'TX'; text: string }[]
+    messages: CanMessage[]
   }
   connected: string | null
   joints: Record<string, RobotJoint>
   unassigned: { id: string; turns: number }[]
+  homingBatch: { part: string; completed: number; total: number; active: string[] } | null
+  homedGroup: { part: string; ready: number } | null
+  walking: boolean
+  walkPhase: number | null
   message: string
 }
 
@@ -38,7 +50,7 @@ const hot = import.meta.hot
 
 /** The newest state, for code that runs every frame. */
 export const live: { state: RobotState } = {
-  state: { monitor: { boards: [], messages: [] }, connected: null, joints: {}, unassigned: [], message: '' },
+  state: { monitor: { boards: [], messages: [] }, connected: null, joints: {}, unassigned: [], homingBatch: null, homedGroup: null, walking: false, walkPhase: null, message: '' },
 }
 hot?.on('robot:state', (state: RobotState) => { live.state = state })
 
@@ -68,4 +80,33 @@ export function useSerialPorts() {
     }
   }, [])
   return ports
+}
+
+export function useCanHistory(enabled = true) {
+  const [history, setHistory] = useState<Map<string, CanMessage[]>>(new Map())
+  useEffect(() => {
+    if (!enabled) return
+    let after = 0
+    const logs = new Map<string, CanMessage[]>()
+    const receive = (messages: CanMessage[]) => {
+      for (const line of messages) {
+        if (line.sequence <= after) continue
+        after = line.sequence
+        const log = logs.get(line.id) ?? []
+        log.push(line)
+        if (log.length > 500) log.shift()
+        logs.set(line.id, log)
+      }
+      setHistory(new Map(logs))
+    }
+    hot?.on('robot:history', receive)
+    const refresh = () => tellRobot('monitorHistory', { after })
+    refresh()
+    const timer = window.setInterval(refresh, 150)
+    return () => {
+      window.clearInterval(timer)
+      hot?.off('robot:history', receive)
+    }
+  }, [enabled])
+  return history
 }

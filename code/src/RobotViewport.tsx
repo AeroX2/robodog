@@ -10,6 +10,7 @@ import {
   applyMinimumPose,
   applyMeasuredLimits,
   applyStandingPose,
+  describeLegPose,
   findObject,
   LEGS,
   solveLegIK,
@@ -19,6 +20,10 @@ import {
 } from './kinematics'
 import type { MotorMapJoint } from './limits.mjs'
 import { LiveRobot } from './LiveRobot'
+import { live } from './robotLink'
+import { JOINT_LIMIT_MARGIN, WALK_FRAME_COUNT, interpolateWalkAngle, walkFramePosition } from './walk.mjs'
+import { advanceWalkPhysics, createPhysicsState, type PhysicsState } from './walkPhysics'
+import { createDefaultPath, sampleFootPath, SWING_FRACTION } from './walkPath'
 
 export type ViewerTelemetry = IKResult & {
   target: [number, number, number]
@@ -32,6 +37,7 @@ export type GaitSettings = {
   playing: boolean
   speed: number
   physics: boolean
+  hardware: boolean
 }
 
 export type GaitTelemetry = {
@@ -46,6 +52,7 @@ export type GaitTelemetry = {
 }
 
 export type ViewerHandle = {
+  hardwareWalkFrames: () => Record<string, number>[]
   setTarget: (target: [number, number, number]) => void
   homeTarget: () => void
   resetPath: () => void
@@ -58,6 +65,8 @@ export type ViewerHandle = {
 
 type SceneProps = {
   leg: LegId
+  /** Highlight only this motor's link instead of the whole leg. */
+  part?: 'hip' | 'thigh' | 'knee'
   gait: GaitSettings
   onTelemetry: (value: ViewerTelemetry) => void
   onGaitUpdate: (value: GaitTelemetry) => void
@@ -66,32 +75,8 @@ type SceneProps = {
 
 export const GAIT_ORDER: LegId[] = ['front_left', 'back_right', 'front_right', 'back_left']
 export const PATH_POINT_LABELS = ['Rear contact', 'Swing apex', 'Front contact', 'Stance midpoint']
-const SWING_FRACTION = 0.18
 const BODY_COM = new THREE.Vector3(0, -0.33, 1)
 const GROUND_HEIGHT = 0.049
-const PHYSICS_MASS = 12
-const PHYSICS_GRAVITY = 9.81
-const LEG_STIFFNESS = 760
-const LEG_DAMPING = 48
-const ANGULAR_INERTIA = 3.2
-const ANGULAR_DAMPING = 5.5
-const STATIC_COMPRESSION = PHYSICS_MASS * PHYSICS_GRAVITY / (4 * LEG_STIFFNESS)
-
-const SUPPORT_MOUNTS: Record<LegId, { x: number; y: number }> = {
-  front_left: { x: 0.331, y: -0.677 },
-  front_right: { x: -0.331, y: -0.677 },
-  back_left: { x: 0.331, y: 0.677 },
-  back_right: { x: -0.331, y: 0.677 },
-}
-
-type PhysicsState = {
-  z: number
-  vz: number
-  roll: number
-  pitch: number
-  rollVelocity: number
-  pitchVelocity: number
-}
 
 /** Shines from just above the viewer's left shoulder, so whatever faces the camera is lit, underside included. */
 function CameraLight() {
@@ -106,10 +91,6 @@ const CONTROLLER_COLORS: Record<string, string> = { pcb: '#1f8a4c', chips: '#2b2
 function controllerColor(mesh: THREE.Object3D) {
   const name = mesh.name || mesh.parent?.name || ''
   return CONTROLLER_COLORS[name.match(/_moteus.*_(pcb|chips|plugs|cableplug|cable)$/)?.[1] ?? '']
-}
-
-function createPhysicsState(): PhysicsState {
-  return { z: 0, vz: 0, roll: 0, pitch: 0, rollVelocity: 0, pitchVelocity: 0 }
 }
 
 function applyBodyTransform(robot: URDFRobotLike, physics: PhysicsState, distance: number) {
@@ -127,38 +108,10 @@ function resetBodyTransform(robot: URDFRobotLike) {
   robot.updateMatrixWorld(true)
 }
 
-function createDefaultPath(legId: LegId) {
-  const outward = legId.endsWith('left') ? 0.055 : -0.055
-  return [
-    new THREE.Vector3(0, 0.11, 0),
-    new THREE.Vector3(outward, 0, 0.12),
-    new THREE.Vector3(0, -0.11, 0),
-    new THREE.Vector3(0, 0, 0),
-  ]
-}
-
 function createDefaultPaths() {
   return Object.fromEntries(
-    (Object.keys(LEGS) as LegId[]).map((legId) => [legId, createDefaultPath(legId)]),
+    (Object.keys(LEGS) as LegId[]).map((legId) => [legId, createDefaultPath()]),
   ) as Record<LegId, THREE.Vector3[]>
-}
-
-function smoothSegment(start: THREE.Vector3, end: THREE.Vector3, t: number, target: THREE.Vector3) {
-  const smooth = t * t * (3 - 2 * t)
-  return target.lerpVectors(start, end, smooth)
-}
-
-function sampleFootPath(points: THREE.Vector3[], localPhase: number, target = new THREE.Vector3()) {
-  if (localPhase < SWING_FRACTION) {
-    const swing = localPhase / SWING_FRACTION
-    return swing < 0.5
-      ? smoothSegment(points[0], points[1], swing * 2, target)
-      : smoothSegment(points[1], points[2], (swing - 0.5) * 2, target)
-  }
-  const stance = (localPhase - SWING_FRACTION) / (1 - SWING_FRACTION)
-  return stance < 0.5
-    ? smoothSegment(points[2], points[3], stance * 2, target)
-    : smoothSegment(points[3], points[0], (stance - 0.5) * 2, target)
 }
 
 function CameraController({ controlsRef }: { controlsRef: MutableRefObject<OrbitControlsImpl | null> }) {
@@ -208,7 +161,20 @@ function TargetMarker() {
   )
 }
 
-function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps) {
+/** Calls visit for each mesh of this link, without going into the links after its child joints. */
+function forEachLinkMesh(link: THREE.Object3D, visit: (mesh: THREE.Mesh) => void) {
+  const walk = (object: THREE.Object3D) => {
+    if (object instanceof THREE.Mesh) visit(object)
+    object.children.forEach((child) => {
+      if (!(child as { isURDFJoint?: boolean }).isURDFJoint) walk(child)
+    })
+  }
+  walk(link)
+}
+
+const PART_LINKS = { hip: ['top_leg_link'], thigh: ['mid_leg_link'], knee: ['bot_leg_link', 'foot'] } as const
+
+function RobotScene({ leg, part, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps) {
   const [robot, setRobot] = useState<URDFRobotLike | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [selectedPathPoint, setSelectedPathPoint] = useState(-1)
@@ -221,6 +187,10 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
   const draggingRef = useRef(false)
   const activeLegRef = useRef(leg)
   const gaitTimeRef = useRef(0)
+  const walkFramesRef = useRef<{
+    frames: Record<string, number>[]
+    hips: Record<string, number>
+  } | null>(null)
   const gaitHomesRef = useRef<Partial<Record<LegId, THREE.Vector3>>>({})
   const lastGaitPublishRef = useRef(0)
   const travelRef = useRef(0)
@@ -275,7 +245,9 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
     ;(Object.keys(LEGS) as LegId[]).forEach((legId) => {
       const foot = findObject(activeRobot, LEGS[legId].endEffector)
       if (!foot) return
-      gaitHomesRef.current[legId] = foot.getWorldPosition(new THREE.Vector3())
+      const home = foot.getWorldPosition(new THREE.Vector3())
+      if (gait.mode === 'walk') home.z = GROUND_HEIGHT
+      gaitHomesRef.current[legId] = home
     })
   }
 
@@ -357,12 +329,10 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
     gaitTimeRef.current = 0
     lastGaitPublishRef.current = 0
     requestAnimationFrame(() => placeTargetAtFoot(robot, activeLegRef.current))
-  }, [robot, gait.mode])
+  }, [robot, gait.mode, gait.hardware])
 
   useEffect(() => {
-    resetPhysics(robot)
     if (!robot || gait.mode !== 'walk') return
-    captureGaitHomes(robot)
     ;(Object.keys(LEGS) as LegId[]).forEach((legId) => {
       const home = gaitHomesRef.current[legId]
       const marker = contactMarkerRefs.current[legId]
@@ -382,25 +352,84 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
         if ('emissive' in material) (material as THREE.MeshPhongMaterial).emissive.set('#000000')
       })
     })
-    const selectedLinks = [
-      `${leg}_top_leg_link`,
-      `${leg}_mid_leg_link`,
-      `${leg}_bot_leg_link`,
-      LEGS[leg].endEffector,
-    ]
-    selectedLinks.forEach((name) => {
-      findObject(robot, name)?.traverse((child) => {
-        if (!(child instanceof THREE.Mesh) || controllerColor(child)) return
+    const legLinks = {
+      top_leg_link: `${leg}_top_leg_link`,
+      mid_leg_link: `${leg}_mid_leg_link`,
+      bot_leg_link: `${leg}_bot_leg_link`,
+      foot: LEGS[leg].endEffector,
+    }
+    const chosen = new Set<string>(part ? PART_LINKS[part] : Object.keys(legLinks))
+    Object.entries(legLinks).forEach(([slot, name]) => {
+      const link = findObject(robot, name)
+      if (!link) return
+      const [color, emissive] = chosen.has(slot) ? ['#3f9fbd', '#123541'] : ['#5f8291', '#0a1c23']
+      forEachLinkMesh(link, (child) => {
+        if (controllerColor(child)) return
         const materials = Array.isArray(child.material) ? child.material : [child.material]
         materials.forEach((material) => {
-          if ('color' in material) (material as THREE.MeshPhongMaterial).color.set('#3f9fbd')
-          if ('emissive' in material) (material as THREE.MeshPhongMaterial).emissive.set('#123541')
+          if ('color' in material) (material as THREE.MeshPhongMaterial).color.set(color)
+          if ('emissive' in material) (material as THREE.MeshPhongMaterial).emissive.set(emissive)
         })
       })
     })
-  }, [leg, robot])
+  }, [leg, part, robot])
+
+  const buildWalkFrames = () => {
+    if (!robot) return null
+    if (walkFramesRef.current) return walkFramesRef.current
+    const saved = Object.values(robot.joints).map((joint) => ({
+      joint, angle: joint.angle ?? 0, limit: joint.limit, ignoreLimits: joint.ignoreLimits,
+    }))
+    const position = robot.position.clone()
+    const rotation = robot.quaternion.clone()
+    try {
+      resetBodyTransform(robot)
+      applySpringPose(robot)
+      const frames: Record<string, number>[] = Array.from({ length: WALK_FRAME_COUNT }, () => ({}))
+      const hips: Record<string, number> = {}
+      const target = new THREE.Vector3()
+      const offset = new THREE.Vector3()
+      const margin = THREE.MathUtils.degToRad(JOINT_LIMIT_MARGIN)
+      GAIT_ORDER.forEach((legId, legIndex) => {
+        const { joints: [hip, thigh, knee], endEffector } = LEGS[legId]
+        const foot = findObject(robot, endEffector)
+        if (!foot) throw new Error(`Missing foot for ${legId}`)
+        hips[hip] = robot.joints[hip].angle ?? 0
+        const origin = foot.getWorldPosition(new THREE.Vector3())
+        origin.z = GROUND_HEIGHT
+        for (const name of [thigh, knee]) {
+          const joint = robot.joints[name]
+          const { lower, upper } = joint.limit ?? {}
+          if (lower !== undefined && upper !== undefined)
+            joint.limit = { lower: lower + margin, upper: upper - margin }
+        }
+        frames.slice(0, -1).forEach((frame, index) => {
+          const phase = (index / (frames.length - 1) - legIndex / GAIT_ORDER.length + 1) % 1
+          sampleFootPath(pathOffsetsRef.current[legId], phase, offset)
+          target.set(origin.x, origin.y + offset.y, origin.z + offset.z)
+          const { joints } = solveLegIK(robot, legId, target, 0.00002, true)
+          if (joints.length !== 3) throw new Error(`Missing joints for ${legId}`)
+          frame[`${legId}_thigh`] = joints[1].degrees
+          frame[`${legId}_knee`] = joints[2].degrees
+        })
+      })
+      frames[frames.length - 1] = { ...frames[0] }
+      return walkFramesRef.current = { frames, hips }
+    } finally {
+      for (const { joint, angle, limit, ignoreLimits } of saved) {
+        joint.limit = limit
+        joint.ignoreLimits = true
+        joint.setJointValue(angle)
+        joint.ignoreLimits = ignoreLimits
+      }
+      robot.position.copy(position)
+      robot.quaternion.copy(rotation)
+      robot.updateMatrixWorld(true)
+    }
+  }
 
   useImperativeHandle(apiRef, () => ({
+    hardwareWalkFrames: () => buildWalkFrames()?.frames ?? [],
     setTarget: (next) => {
       if (!targetRef.current) return
       targetRef.current.position.set(...next)
@@ -408,7 +437,8 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
     },
     homeTarget: () => placeTargetAtFoot(),
     resetPath: () => {
-      pathOffsetsRef.current[activeLegRef.current] = createDefaultPath(activeLegRef.current)
+      pathOffsetsRef.current[activeLegRef.current] = createDefaultPath()
+      walkFramesRef.current = null
       setSelectedPathPoint(-1)
       setSelectedPathObject(null)
       setPathRevision((revision) => revision + 1)
@@ -442,11 +472,27 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
       joint.ignoreLimits = false
       robot.updateMatrixWorld(true)
     },
-    setLimits: (joints) => { if (robot) applyMeasuredLimits(robot, joints) },
+    setLimits: (joints) => {
+      if (robot) applyMeasuredLimits(robot, joints)
+      walkFramesRef.current = null
+    },
   }), [robot, gait.mode])
 
   useFrame((state, delta) => {
-    if (!robot || gait.mode !== 'walk' || !gait.playing) return
+    if (!robot || gait.mode !== 'walk') return
+    if (gait.hardware) {
+      for (const info of Object.values(live.state.joints)) {
+        const joint = robot.joints[info.urdf_joint]
+        if (!joint || info.actual === null) continue
+        joint.ignoreLimits = true
+        joint.setJointValue(THREE.MathUtils.degToRad(info.actual))
+        joint.ignoreLimits = false
+      }
+      return
+    }
+    if (!gait.playing) return
+    const walk = buildWalkFrames()
+    if (!walk) return
     gaitTimeRef.current = (gaitTimeRef.current + delta * gait.speed) % 1
     const phase = gaitTimeRef.current
     const swingIndex = Math.floor(phase * 4) % GAIT_ORDER.length
@@ -468,6 +514,19 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
     }
     let contactCount = 0
     let selectedResult: IKResult | null = null
+    const frame = walkFramePosition(phase)
+    const frameIndex = Math.floor(frame)
+    const fraction = frame - frameIndex
+    for (const [name, angle] of Object.entries(walk.hips)) robot.joints[name].setJointValue(angle)
+    GAIT_ORDER.forEach((legId) => {
+      const [, thigh, knee] = LEGS[legId].joints
+      for (const [part, name] of [['thigh', thigh], ['knee', knee]]) {
+        const key = `${legId}_${part}`
+        const degrees = interpolateWalkAngle(walk.frames[frameIndex][key], walk.frames[frameIndex + 1][key], fraction)
+        robot.joints[name].setJointValue(THREE.MathUtils.degToRad(degrees))
+      }
+    })
+    robot.updateMatrixWorld(true)
 
     GAIT_ORDER.forEach((legId, index) => {
       const startPhase = index / GAIT_ORDER.length
@@ -477,34 +536,9 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
       if (inContact) contactCount += 1
     })
 
-    if (gait.physics) {
-      const physics = physicsRef.current
-      const dt = Math.min(delta, 0.025)
-      let totalForce = 0
-      let rollTorque = 0
-      let pitchTorque = 0
-
-      GAIT_ORDER.forEach((legId) => {
-        if (!contactStatesRef.current[legId]) return
-        const mount = SUPPORT_MOUNTS[legId]
-        const displacement = physics.z + physics.roll * mount.y - physics.pitch * mount.x
-        const velocity = physics.vz + physics.rollVelocity * mount.y - physics.pitchVelocity * mount.x
-        const force = Math.max(0, LEG_STIFFNESS * (STATIC_COMPRESSION - displacement) - LEG_DAMPING * velocity)
-        totalForce += force
-        rollTorque += mount.y * force
-        pitchTorque -= mount.x * force
-      })
-
-      physics.vz += ((totalForce - PHYSICS_MASS * PHYSICS_GRAVITY) / PHYSICS_MASS) * dt
-      physics.z = THREE.MathUtils.clamp(physics.z + physics.vz * dt, -0.12, 0.07)
-      physics.rollVelocity += ((rollTorque / ANGULAR_INERTIA) - ANGULAR_DAMPING * physics.rollVelocity) * dt
-      physics.pitchVelocity += ((pitchTorque / ANGULAR_INERTIA) - ANGULAR_DAMPING * physics.pitchVelocity) * dt
-      physics.roll = THREE.MathUtils.clamp(physics.roll + physics.rollVelocity * dt, -0.14, 0.14)
-      physics.pitch = THREE.MathUtils.clamp(physics.pitch + physics.pitchVelocity * dt, -0.14, 0.14)
-      applyBodyTransform(robot, physics, distance)
-    } else {
-      applyBodyTransform(robot, physicsRef.current, distance)
-    }
+    const physics = physicsRef.current
+    advanceWalkPhysics(physics, GAIT_ORDER, phase, gait.speed, delta, gait.physics)
+    applyBodyTransform(robot, physics, distance)
 
     GAIT_ORDER.forEach((legId, index) => {
       const home = gaitHomesRef.current[legId]
@@ -512,22 +546,26 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
       const startPhase = index / GAIT_ORDER.length
       const localPhase = (phase - startPhase + 1) % 1
       sampleFootPath(pathOffsetsRef.current[legId], localPhase, pathSample)
-      gaitTarget.copy(home).add(pathSample)
-      gaitTarget.y -= distance
+      gaitTarget.set(home.x, home.y + pathSample.y - distance,
+        GROUND_HEIGHT + pathSample.z)
       const marker = contactMarkerRefs.current[legId]
       if (marker) {
+        const inContact = contactStatesRef.current[legId]
         marker.position.set(gaitTarget.x, gaitTarget.y, GROUND_HEIGHT + 0.004)
-        marker.scale.setScalar(contactStatesRef.current[legId] ? 1 : 0.72)
-        marker.traverse((child) => {
-          if (!(child instanceof THREE.Mesh)) return
-          const material = child.material as THREE.MeshBasicMaterial
-          material.color.set(contactStatesRef.current[legId] ? '#74d69a' : '#ff9f1c')
-          material.opacity = contactStatesRef.current[legId] ? 0.92 : 0.28
-        })
+        if (marker.userData.inContact !== inContact) {
+          marker.userData.inContact = inContact
+          marker.scale.setScalar(inContact ? 1 : 0.72)
+          marker.traverse((child) => {
+            if (!(child instanceof THREE.Mesh)) return
+            const material = child.material as THREE.MeshBasicMaterial
+            material.color.set(inContact ? '#74d69a' : '#ff9f1c')
+            material.opacity = inContact ? 0.92 : 0.28
+          })
+        }
       }
-      const result = solveLegIK(robot, legId, gaitTarget)
       if (legId === activeLegRef.current) {
-        selectedResult = result
+        if (state.clock.elapsedTime - lastGaitPublishRef.current > 0.075)
+          selectedResult = describeLegPose(robot, legId, gaitTarget, 0.004, 0, true)
         targetPosition.copy(gaitTarget)
         targetRef.current?.position.copy(gaitTarget)
       }
@@ -545,7 +583,6 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
     if (state.clock.elapsedTime - lastGaitPublishRef.current > 0.075 && selectedResult) {
       lastGaitPublishRef.current = state.clock.elapsedTime
       publish(selectedResult, targetPosition, true)
-      const physics = physicsRef.current
       onGaitUpdate({
         phase,
         swingLeg,
@@ -598,7 +635,7 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
         infiniteGrid
       />
       <axesHelper args={[0.5]} position={[-0.8, 1.5, 0.01]} />
-      {gait.mode === 'walk' && gait.physics && (Object.keys(LEGS) as LegId[]).map((legId) => (
+      {gait.mode === 'walk' && !gait.hardware && gait.physics && (Object.keys(LEGS) as LegId[]).map((legId) => (
         <group
           key={`contact-${legId}`}
           ref={(group) => {
@@ -616,7 +653,7 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
           </mesh>
         </group>
       ))}
-      {gait.mode === 'walk' && gait.physics && (
+      {gait.mode === 'walk' && !gait.hardware && gait.physics && (
         <group ref={comMarkerRef}>
           <mesh>
             <sphereGeometry args={[0.045, 18, 14]} />
@@ -634,7 +671,7 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
       )}
       {robot && <primitive object={robot} />}
       {robot && gait.mode === 'robot' && <LiveRobot robot={robot} orbitRef={controlsRef} />}
-      {robot && gait.mode === 'walk' && selectedPathHome && (
+      {robot && gait.mode === 'walk' && !gait.hardware && selectedPathHome && (
         <group ref={pathEditorRef} position={selectedPathHome.toArray()}>
           <Line
             points={visiblePathSamples}
@@ -669,7 +706,7 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
           ))}
         </group>
       )}
-      <group ref={targetRef} visible={gait.mode === 'pose' || gait.mode === 'walk'}>
+      <group ref={targetRef} visible={gait.mode === 'pose' || (gait.mode === 'walk' && !gait.hardware)}>
         <TargetMarker />
       </group>
       {robot && targetRef.current && gait.mode === 'pose' && (
@@ -690,10 +727,11 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
           }}
         />
       )}
-      {robot && gait.mode === 'walk' && selectedPathObject?.userData.pathLeg === leg && (
+      {robot && gait.mode === 'walk' && !gait.hardware && selectedPathObject?.userData.pathLeg === leg && (
         <TransformControls
           object={selectedPathObject}
           mode="translate"
+          showX={false}
           space="world"
           size={0.58}
           translationSnap={undefined}
@@ -705,13 +743,14 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
             const pointObject = selectedPathObject
             if (!pointObject) return
             pathOffsetsRef.current[activeLegRef.current][selectedPathPoint].copy(pointObject.position)
+            walkFramesRef.current = null
             setPathRevision((revision) => revision + 1)
 
             if (!gait.playing) {
               const home = gaitHomesRef.current[activeLegRef.current]
               if (!home) return
               gaitTarget.copy(home).add(pointObject.position)
-              const result = solveLegIK(robot, activeLegRef.current, gaitTarget)
+              const result = solveLegIK(robot, activeLegRef.current, gaitTarget, 0.004, true)
               targetPosition.copy(gaitTarget)
               targetRef.current?.position.copy(gaitTarget)
               publish(result, gaitTarget, true)
@@ -730,12 +769,14 @@ function RobotScene({ leg, gait, onTelemetry, onGaitUpdate, apiRef }: SceneProps
 
 export const RobotViewport = forwardRef<ViewerHandle, {
   leg: LegId
+  part?: 'hip' | 'thigh' | 'knee'
   gait: GaitSettings
   onTelemetry: (value: ViewerTelemetry) => void
   onGaitUpdate: (value: GaitTelemetry) => void
-}>(function RobotViewport({ leg, gait, onTelemetry, onGaitUpdate }, ref) {
+}>(function RobotViewport({ leg, part, gait, onTelemetry, onGaitUpdate }, ref) {
   const apiRef = useRef<ViewerHandle | null>(null)
   useImperativeHandle(ref, () => ({
+    hardwareWalkFrames: () => apiRef.current?.hardwareWalkFrames() ?? [],
     setTarget: (target) => apiRef.current?.setTarget(target),
     homeTarget: () => apiRef.current?.homeTarget(),
     resetPath: () => apiRef.current?.resetPath(),
@@ -752,7 +793,7 @@ export const RobotViewport = forwardRef<ViewerHandle, {
       dpr={[1, 2]}
       gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 0.88 }}
     >
-      <RobotScene leg={leg} gait={gait} onTelemetry={onTelemetry} onGaitUpdate={onGaitUpdate} apiRef={apiRef} />
+      <RobotScene leg={leg} part={part} gait={gait} onTelemetry={onTelemetry} onGaitUpdate={onGaitUpdate} apiRef={apiRef} />
     </Canvas>
   )
 })

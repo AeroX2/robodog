@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import { resolveLimit } from '../src/limits.mjs'
-import { PracticeBus, practiceMap } from './practice_bus.mjs'
+import { PracticeBus, practiceMap, readyPracticeLegs } from './practice_bus.mjs'
 import { RobotLink, TICK_MS, encodeCommand } from './robot_link.mjs'
 
 const FILE = new URL('../motor_map.json', import.meta.url)
@@ -75,16 +75,7 @@ export function robotServer() {
           readMap: () => fake,
           saveGearing: (key, value) => { fake.joints[key].motor_rad_per_deg = value },
         })
-        bus.tick()
-        for (const [key, joint] of Object.entries(fake.joints)) {
-          const { limits } = link.inspect(key)
-          const part = limits[0].degrees + (limits[1].degrees - limits[0].degrees) * 0.45
-          const motor = bus.motors.get(joint.motor_id)
-          motor.stops = limits.map((limit) => (limit.degrees - part) * joint.motor_rad_per_deg).sort((a, b) => a - b)
-          // Front legs are ready to drag. Back legs start like a new robot.
-          if (key.startsWith('front')) link.session(key).reference = { degrees: part, motor: 0 }
-          else joint.motor_rad_per_deg = null
-        }
+        readyPracticeLegs(link, bus, fake)
         const timer = setInterval(() => bus.tick(), TICK_MS)
         connection = { link, label: 'Practice motors', close: () => clearInterval(timer) }
       }
@@ -143,9 +134,20 @@ export function robotServer() {
           }
         },
         disconnect: () => disconnect(),
+        monitorHistory: ({ after }, client) => {
+          const messages = connection?.link.monitorHistory(after)
+          if (messages?.length) client.send('robot:history', messages)
+        },
         monitor: ({ id, command }) => connection?.link.monitorCommand(id, command),
         heartbeat: () => connection?.link.heartbeat(),
+        startWalk: ({ frames, speed }, client) => connection?.link.startWalk(frames, client, speed),
+        walkSpeed: ({ speed }, client) => connection?.link.setWalkSpeed(speed, client),
+        walkHeartbeat: (_, client) => connection?.link.walkHeartbeat(client),
+        stopWalk: () => connection?.link.stopWalk(),
         home: ({ joint }) => connection?.link.home(joint),
+        homeGroup: ({ part }) => connection?.link.homeGroup(part),
+        enableHomedGroup: () => connection?.link.enableHomedGroup(),
+        enableGroup: ({ part }) => ['hip', 'thigh', 'knee'].includes(part) && connection?.link.enableGroup(part),
         direction: ({ joint, matches }) => connection?.link.confirmDirection(joint, matches === true),
         capture: ({ joint, end }) => connection?.link.capture(joint, end === 1 ? 1 : 0),
         enable: ({ joint }) => connection?.link.enable(joint),
@@ -160,6 +162,8 @@ export function robotServer() {
           if ('joint' in data && !Object.hasOwn(map.joints, data.joint)) return
           await actions[data.action](data, client)
         } catch (error) {
+          if (connection && data?.action === 'monitor' && connection.link.boards.has(data.id))
+            connection.link.record(data.id, 'ERROR', error.message)
           if (connection) connection.link.message = error.message
           else status = error.message
         }
@@ -170,7 +174,7 @@ export function robotServer() {
         server.ws.send('robot:state', {
           connected: connection?.label ?? null,
           monitor: connection?.link.monitorState() ?? { boards: [], messages: [] },
-          ...(connection?.link.state() ?? { joints: {}, unassigned: [], message: status }),
+          ...(connection?.link.state() ?? { joints: {}, unassigned: [], homingBatch: null, homedGroup: null, walking: false, walkPhase: null, message: status }),
         })
       }, TICK_MS)
       server.httpServer?.once('close', () => {

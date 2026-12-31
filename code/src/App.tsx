@@ -1,8 +1,14 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, Check, Copy, Crosshair, Focus, Footprints, Pause, Play, RotateCcw } from 'lucide-react'
 import { LEGS, type LegId } from './kinematics'
 import { LimitsPanel } from './LimitsPanel'
-import { RobotPanel } from './RobotPanel'
+import { CanConsole } from './CanConsole'
+import { MotorGrid } from './MotorGrid'
+import { MotorInspector } from './MotorInspector'
+import { PARTS, type Part } from './robotUi'
+import { tellRobot, useCanHistory, useRobotState } from './robotLink'
+import { WALK_CYCLE_MS, WALK_MIN_SPEED, WALK_MAX_SPEED } from './walk.mjs'
+import { SWING_FRACTION } from './walkPath'
 import {
   GAIT_ORDER,
   PATH_POINT_LABELS,
@@ -30,11 +36,13 @@ function formatMetres(value: number) {
 
 function App() {
   const [leg, setLeg] = useState<LegId>('front_left')
+  const [part, setPart] = useState<Part>('thigh')
   const [telemetry, setTelemetry] = useState(EMPTY_TELEMETRY)
   const [copied, setCopied] = useState(false)
   const [gaitMode, setGaitMode] = useState<Exclude<GaitSettings['mode'], 'pose'>>('robot')
   const [gaitPlaying, setGaitPlaying] = useState(false)
-  const [physicsEnabled, setPhysicsEnabled] = useState(true)
+  const [walkSpeed, setWalkSpeed] = useState(1)
+  const [physicsEnabled, setPhysicsEnabled] = useState(false)
   const [gaitTelemetry, setGaitTelemetry] = useState<GaitTelemetry>({
     phase: 0,
     swingLeg: 'front_left',
@@ -46,13 +54,68 @@ function App() {
     speed: 0,
   })
   const viewerRef = useRef<ViewerHandle>(null)
+  const robotState = useRobotState()
+  const [walkError, setWalkError] = useState('')
+  const [showHardware, setShowHardware] = useState(false)
+  const deck = gaitMode === 'robot'
+  const canHistory = useCanHistory(deck)
+  const jointKey = `${leg}_${part}`
+  const selectJoint = (key: string) => {
+    const nextLeg = (Object.keys(LEGS) as LegId[]).find((id) => key.startsWith(id + '_'))
+    const nextPart = PARTS.find((name) => key === `${nextLeg}_${name}`)
+    if (nextLeg && nextPart) {
+      setLeg(nextLeg)
+      setPart(nextPart)
+    }
+  }
+  const chooseMode = (mode: typeof gaitMode) => {
+    setGaitPlaying(false)
+    setGaitMode(mode)
+  }
+  const hardwareView = gaitMode === 'walk' && Boolean(robotState.connected) && (showHardware || robotState.walking)
+  const walkPhase = hardwareView ? robotState.walkPhase ?? 0 : gaitTelemetry.phase
+  const swingLeg = hardwareView
+    ? GAIT_ORDER[Math.floor(walkPhase * GAIT_ORDER.length)]
+    : gaitTelemetry.swingLeg
+  const walking = hardwareView ? robotState.walking && robotState.walkPhase !== null : gaitPlaying
+
+  useEffect(() => {
+    if (gaitMode !== 'walk') return
+    const beat = window.setInterval(() => {
+      tellRobot('heartbeat')
+      tellRobot('walkHeartbeat')
+    }, 500)
+    const stopWithEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') tellRobot('stopWalk')
+    }
+    window.addEventListener('keydown', stopWithEscape)
+    return () => {
+      tellRobot('stopWalk')
+      window.clearInterval(beat)
+      window.removeEventListener('keydown', stopWithEscape)
+    }
+  }, [gaitMode])
+
+  const startHardwareWalk = () => {
+    setWalkError('')
+    try {
+      const frames = viewerRef.current?.hardwareWalkFrames()
+      if (frames?.length) {
+        setShowHardware(true)
+        tellRobot('startWalk', { frames, speed: walkSpeed })
+      }
+    } catch (error) {
+      setWalkError(error instanceof Error ? error.message : 'Could not prepare the walk path.')
+    }
+  }
 
   const gait = useMemo<GaitSettings>(() => ({
     mode: gaitMode,
     playing: gaitPlaying,
-    speed: 0.65,
+    speed: walkSpeed * 1000 / WALK_CYCLE_MS,
     physics: physicsEnabled,
-  }), [gaitMode, gaitPlaying, physicsEnabled])
+    hardware: hardwareView,
+  }), [gaitMode, gaitPlaying, physicsEnabled, hardwareView, walkSpeed])
 
   const command = useMemo(() => ({
     leg,
@@ -61,12 +124,12 @@ function App() {
     ...(gaitMode === 'walk' ? {
       gait: {
         cycle_phase: Number(gaitTelemetry.phase.toFixed(4)),
-        speed_hz: 0.65,
+        speed_hz: walkSpeed * 1000 / WALK_CYCLE_MS,
         path: 'per-leg editable',
         physics_preview: physicsEnabled,
       },
     } : {}),
-  }), [leg, telemetry, gaitMode, gaitTelemetry.phase, physicsEnabled])
+  }), [leg, telemetry, gaitMode, gaitTelemetry.phase, physicsEnabled, walkSpeed])
 
 
   const copyCommand = async () => {
@@ -81,7 +144,9 @@ function App() {
       ? 'Checking joint limits'
     : gaitMode === 'robot'
       ? 'Robot link'
-    : gaitMode === 'walk' && gaitPlaying
+    : hardwareView
+      ? 'Live hardware joint positions'
+      : gaitMode === 'walk' && gaitPlaying
       ? `${LEGS[gaitTelemetry.swingLeg].code} swing phase`
       : gaitMode === 'walk'
         ? 'Walk sequence paused'
@@ -101,15 +166,28 @@ function App() {
             <h1>Inverse kinematics lab</h1>
           </div>
         </div>
+        <div className="top-modes" role="group" aria-label="Motion mode">
+          {([['robot', 'Robot'], ['walk', 'Walk sequence'], ['limits', 'Limits']] as const).map(([mode, label]) => (
+            <button key={mode} type="button" className={gaitMode === mode ? 'is-active' : ''} aria-pressed={gaitMode === mode} onClick={() => chooseMode(mode)}>{label}</button>
+          ))}
+        </div>
+        <div className="topbar-end">
         <div className={`system-state ${telemetry.converged ? 'is-good' : ''}`}>
           <span className="state-light" />
           <span>{status}</span>
-          <span className="state-detail">{telemetry.loaded ? `${(telemetry.error * 1000).toFixed(1)} mm error` : 'URDF + meshes'}</span>
+          <span className="state-detail">{hardwareView ? 'Encoder feedback' : telemetry.loaded ? `${(telemetry.error * 1000).toFixed(1)} mm error` : 'URDF + meshes'}</span>
+        </div>
+        {robotState.connected && (
+          <button type="button" className="top-stop" onClick={() => tellRobot(robotState.walking ? 'stopWalk' : 'stop')}>
+            Stop all motors <kbd>Esc</kbd>
+          </button>
+        )}
         </div>
       </header>
 
-      <section className="workspace">
-        <div className="viewport-panel">
+      <section className={`workspace ${deck ? 'is-deck' : ''}`}>
+        {deck && <MotorGrid state={robotState} history={canHistory} selected={jointKey} onSelect={selectJoint} />}
+        <div className="viewport-panel" id="robot-viewport">
           <div className="viewport-toolbar">
             <div className="leg-tabs" role="group" aria-label="Select a leg">
               {(Object.keys(LEGS) as LegId[]).map((id) => (
@@ -125,13 +203,13 @@ function App() {
           </div>
 
           <div className="viewport">
-            <RobotViewport ref={viewerRef} leg={leg} gait={gait} onTelemetry={setTelemetry} onGaitUpdate={setGaitTelemetry} />
+            <RobotViewport ref={viewerRef} leg={leg} part={deck ? part : undefined} gait={gait} onTelemetry={setTelemetry} onGaitUpdate={setGaitTelemetry} />
             <div className="axis-key" aria-label="Axis colors: X red, Y green, Z blue">
               <span className="x">X</span><span className="y">Y</span><span className="z">Z</span>
             </div>
             <div className="drag-hint">
               {gaitMode === 'walk' ? <Footprints size={16} /> : <Crosshair size={16} />}
-              {gaitMode === 'walk' ? 'Select and drag the path nodes' : gaitMode === 'limits' ? 'Use the sliders to move this leg' : 'Drag a leg part. Orange ghost: real position'}
+              {hardwareView ? 'Measured joint positions' : gaitMode === 'walk' ? 'Select and drag the path nodes' : gaitMode === 'limits' ? 'Use the sliders to move this leg' : 'Drag a leg part. Orange ghost: real position'}
             </div>
           </div>
 
@@ -139,37 +217,11 @@ function App() {
             <span>Orbit: left drag</span><span>Pan: right drag</span><span>Zoom: wheel</span>
             <strong>Body frame · metres · Z up</strong>
           </div>
+          {deck && <CanConsole state={robotState} history={canHistory} jointKey={jointKey} onSelect={selectJoint} />}
         </div>
 
-        <aside className="inspector">
-          <div className="mode-tabs" role="group" aria-label="Motion mode">
-            <button
-              className={gaitMode === 'robot' ? 'is-active' : ''}
-              aria-pressed={gaitMode === 'robot'}
-              onClick={() => {
-                setGaitPlaying(false)
-                setGaitMode('robot')
-              }}
-            >Robot</button>
-            <button
-              className={gaitMode === 'walk' ? 'is-active' : ''}
-              aria-pressed={gaitMode === 'walk'}
-              onClick={() => {
-                setGaitPlaying(false)
-                setGaitMode('walk')
-              }}
-            >Walk sequence</button>
-            <button
-              className={gaitMode === 'limits' ? 'is-active' : ''}
-              aria-pressed={gaitMode === 'limits'}
-              onClick={() => {
-                setGaitPlaying(false)
-                setGaitMode('limits')
-              }}
-            >Limits</button>
-          </div>
-
-          {gaitMode === 'robot' ? <RobotPanel leg={leg} /> : gaitMode === 'limits' ? (
+        {deck ? <MotorInspector state={robotState} history={canHistory} jointKey={jointKey} leg={leg} part={part} /> : <aside className="inspector">
+          {gaitMode === 'limits' ? (
             <LimitsPanel leg={leg} onMove={(joint, degrees) => viewerRef.current?.setJointDegrees(joint, degrees)} onLimits={(joints) => viewerRef.current?.setLimits(joints)} />
           ) : <section className="inspector-section gait-section">
             <div className="section-heading compact">
@@ -177,16 +229,16 @@ function App() {
                 <p className="eyebrow">Four-beat crawl</p>
                 <h2>Walking cycle</h2>
               </div>
-              <span className={`solve-chip ${gaitPlaying ? 'is-good' : 'is-warn'}`}>
-                {gaitPlaying ? 'Running' : 'Paused'}
+              <span className={`solve-chip ${walking ? 'is-good' : 'is-warn'}`}>
+                {walking ? 'Running' : robotState.walking ? 'Moving to start' : 'Paused'}
               </span>
             </div>
 
-            <div className="gait-phase" aria-label={`Gait phase ${Math.round(gaitTelemetry.phase * 100)} percent`}>
-              <div className="phase-progress"><span style={{ width: `${gaitTelemetry.phase * 100}%` }} /></div>
+            <div className="gait-phase" aria-label={`Gait phase ${Math.round(walkPhase * 100)} percent`}>
+              <div className="phase-progress"><span style={{ width: `${walkPhase * 100}%` }} /></div>
               <div className="phase-legs">
                 {GAIT_ORDER.map((id, index) => (
-                  <div key={id} className={gaitTelemetry.swingLeg === id && gaitPlaying ? 'is-swing' : ''}>
+                  <div key={id} className={swingLeg === id && walking && walkPhase * GAIT_ORDER.length - index < SWING_FRACTION * GAIT_ORDER.length ? 'is-swing' : ''}>
                     <span>{LEGS[id].code}</span>
                     <small>{index + 1}</small>
                   </div>
@@ -194,12 +246,36 @@ function App() {
               </div>
             </div>
 
-            <button className="primary-action gait-play" onClick={() => setGaitPlaying((playing) => !playing)} disabled={!telemetry.loaded}>
+            <label className="walk-speed">
+              <span>Walk speed <output>{Math.round(walkSpeed * 100)}%</output></span>
+              <input type="range" min={WALK_MIN_SPEED} max={WALK_MAX_SPEED} step={0.05} value={walkSpeed}
+                onChange={(event) => {
+                  const speed = event.currentTarget.valueAsNumber
+                  setWalkSpeed(speed)
+                  if (robotState.walking) tellRobot('walkSpeed', { speed })
+                }}
+              />
+            </label>
+
+            <button className="primary-action gait-play" onClick={() => { setShowHardware(false); setGaitPlaying((playing) => !playing) }} disabled={!telemetry.loaded || robotState.walking}>
               {gaitPlaying ? <Pause size={17} /> : <Play size={17} />}
               {gaitPlaying ? 'Pause walking cycle' : 'Play walking cycle'}
             </button>
 
-            <div className="physics-preview">
+            {robotState.connected && (
+              <div className="robot-row">
+                {robotState.walking ? (
+                  <button type="button" className="robot-stop" onClick={() => tellRobot('stopWalk')}>Stop hardware walk (Esc)</button>
+                ) : (
+                  <button type="button" onClick={startHardwareWalk} disabled={!telemetry.loaded || gaitPlaying}>
+                    Run hardware walk (thighs and knees)
+                  </button>
+                )}
+              </div>
+            )}
+            {(walkError || robotState.message) && <p className="limit-note" role="status">{walkError || robotState.message}</p>}
+
+            {!hardwareView && <><div className="physics-preview">
               <button
                 className={`secondary-action physics-toggle ${physicsEnabled ? 'is-active' : ''}`}
                 aria-pressed={physicsEnabled}
@@ -232,7 +308,7 @@ function App() {
                   <div key={label}><span>{index + 1}</span><small>{label}</small></div>
                 ))}
               </div>
-              <p>Click a node in the 3D view, then drag its X, Y, or Z axis. X movement recruits the hip for lateral balance.</p>
+              <p>Click a node in the 3D view, then drag it forward, backward, up, or down. The walk uses forward travel and foot lift with fixed hips.</p>
             </div>
 
             <button className="secondary-action" onClick={() => {
@@ -252,10 +328,23 @@ function App() {
               })
             }}>
               <RotateCcw size={16} /> Stop at spring stance
-            </button>
+            </button></>}
           </section>}
 
-          {gaitMode !== 'limits' && gaitMode !== 'robot' && <><section className="inspector-section joints-section">
+          {hardwareView && <section className="inspector-section joints-section">
+            <h2>Live joint angles</h2>
+            <div className="joint-list">
+              {['thigh', 'knee'].map((part) => {
+                const joint = robotState.joints[`${leg}_${part}`]
+                return <div className="joint-row" key={part}>
+                  <span>{part === 'thigh' ? 'Thigh' : 'Knee'}</span>
+                  <strong>{joint?.actual == null ? '—' : `${joint.actual.toFixed(1)}°`}</strong>
+                  <span>{joint?.goal == null ? '' : `Target ${joint.goal.toFixed(1)}°`}</span>
+                </div>
+              })}
+            </div>
+          </section>}
+          {!hardwareView && gaitMode !== 'limits' && <><section className="inspector-section joints-section">
             <div className="section-heading compact">
               <div>
                 <p className="eyebrow">Solved output</p>
@@ -303,7 +392,7 @@ function App() {
               <RotateCcw size={16} /> {gaitMode === 'walk' ? 'Reset spring stance' : 'Reset minimum pose'}
             </button>
           </section></>}
-        </aside>
+        </aside>}
       </section>
     </main>
   )

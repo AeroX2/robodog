@@ -6,6 +6,21 @@ const PERIOD_MS = 40
 
 const LAG = 8
 
+/**
+ * Puts every practice leg part way between its limits, with the stops where the
+ * limits are and its position known, so all four legs can be turned on at once.
+ */
+export function readyPracticeLegs(link, bus, map) {
+  bus.tick()
+  for (const [key, joint] of Object.entries(map.joints)) {
+    const { limits } = link.inspect(key)
+    const part = limits[0].degrees + (limits[1].degrees - limits[0].degrees) * 0.45
+    const motor = bus.motors.get(joint.motor_id)
+    motor.stops = limits.map((limit) => (limit.degrees - part) * joint.motor_rad_per_deg).sort((a, b) => a - b)
+    link.session(key).reference = { degrees: part, motor: 0 }
+  }
+}
+
 function frame(id, bytes) {
   return `rcv ${id} ${Buffer.from(bytes).toString('hex').toUpperCase()} E b F`
 }
@@ -114,11 +129,13 @@ export class PracticeBus {
   }
 }
 
-/** A throwaway copy of the motor map with every joint ready to use. */
+/** A throwaway copy of the motor map with every joint ready to use. Keeps the real CAN IDs where it can. */
 export function practiceMap(map) {
   const copy = structuredClone(map)
+  const used = new Set()
   Object.values(copy.joints).forEach((joint, index) => {
-    joint.motor_id = (index + 1).toString(16).toUpperCase().padStart(8, '0')
+    if (!joint.motor_id || used.has(joint.motor_id)) joint.motor_id = (index + 1).toString(16).toUpperCase().padStart(8, '0')
+    used.add(joint.motor_id)
     joint.motor_rad_per_deg = (index % 2 ? -1 : 1) * 0.157
     joint.override_deg = joint.override_deg.map((value, end) => value ?? joint.mesh_stop_deg[end] ?? joint.urdf_deg[end])
   })
